@@ -2,11 +2,13 @@
 
 A nostalgic early-to-mid 90s (Windows 3.1 / 95 / 98 era) pixel-art HTML5 Canvas & Microsoft Edge WebView2 screensaver — engineered for **Windows 10/11 multi-monitor setups** (dual 1080p, mixed resolutions, portrait + landscape) and living-room **4K TVs**, running **100% offline** with zero CDN dependencies.
 
+> **Transparency Note:** This application is **fully AI-generated** — designed and directed by a creator with **no coding experience whatsoever**.
+>
 > **Current Release (`v1.5.0`):** Launches with the complete **Pixel Christmas** scene and a standalone Windows `.exe` installer. Additional seasonal scenes (**Winter**, **Spring**, **Summer**, and **Autumn / Halloween / Fireworks**) plus a built-in **Scene Selector & Rotation** system are planned for upcoming releases!
 
 ---
 
-## Install on Windows (Friends & Family)
+## Install on Windows
 
 1. Download **`PixelScenes-Setup-v1.5.0.exe`** from the [Releases](https://github.com/Snordlac/pixel-scenes-screensaver/releases) page.
 2. Double-click the installer *(if Windows Defender SmartScreen shows a warning for an unsigned indie app, click **More info → Run anyway**)*.
