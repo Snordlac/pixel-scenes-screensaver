@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+
+# Build output (re-generated via `npm run build` / `npm run build:installer`)
+dist/
+release/
+windows/vendor/
+windows/staging/
+*.tsbuildinfo
+
+# Local timestamped snapshots created by `npm run backup`
+backups/
+
+# Local environment secrets (never commit)
+.env
+.env.local
+.env.*.local
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/

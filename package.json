@@ -1,0 +1,28 @@
+{
+  "name": "pixel-scenes-screensaver",
+  "private": false,
+  "version": "1.5.0",
+  "license": "MIT",
+  "description": "Retro 90s pixel-art multi-scene HTML5 Canvas & WebView2 Windows screensaver (launching with Pixel Christmas; Winter, Spring, Summer & Autumn scenes planned).",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "backup": "node scripts/backup.mjs",
+    "build:scr": "node windows/build-installer.mjs --scr-only",
+    "build:installer": "node windows/build-installer.mjs"
+  },
+  "dependencies": {
+    "@fontsource/press-start-2p": "^5.2.5"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.3",
+    "vite": "^6.3.2",
+    "vite-plugin-singlefile": "^2.2.0",
+    "vitest": "^3.2.4"
+  }
+}

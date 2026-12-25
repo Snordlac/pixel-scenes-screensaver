@@ -1,0 +1,14 @@
+{
+  "appName": "Pixel Scenes",
+  "scrBaseName": "PixelScenes",
+  "appId": "{A8D6F4B2-71C9-4D13-9A45-C20261225001}",
+  "registryKey": "PixelScenes",
+  "virtualHost": "pixelscenes.local",
+  "publisher": "Pixel Scenes",
+  "description": "Retro 90s pixel-art screensaver collection with WebView2 multi-monitor & 4K support.",
+  "defaultExitOnMouseMove": false,
+  "defaultMultiMonitorMode": "span",
+  "defaultTimeoutSeconds": 300,
+  "accentHex": "#38bdf8",
+  "iconPreset": "christmas"
+}

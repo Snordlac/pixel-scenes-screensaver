@@ -1,0 +1,2397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Retro Pixel Christmas Screen Saver</title>
+    <!-- Tailwind CSS for sleek UI overlay -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts for retro/pixel feel -->
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+    <!-- FontAwesome icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #000000;
+            font-family: 'Inter', sans-serif;
+            user-select: none;
+        }
+        .pixel-font {
+            font-family: 'Press Start 2P', monospace;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            background-color: #000000;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+        }
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.75);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .fade-out {
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 1s ease-in-out;
+        }
+        .fade-in {
+            opacity: 1;
+            transition: opacity 0.5s ease-in-out;
+        }
+        input[type=range] {
+            accent-color: #38bdf8;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body class="relative text-white">
+
+    <!-- Main Full-Viewport Pixel Canvas -->
+    <canvas id="screenSaverCanvas"></canvas>
+
+    <!-- Interactive HUD Overlay (Auto-hides after inactivity) -->
+    <div id="ui-overlay" class="absolute inset-0 z-10 flex flex-col justify-between p-6 pointer-events-none fade-in">
+        <!-- Top Bar -->
+        <div class="flex flex-wrap justify-between items-start gap-4 pointer-events-auto">
+            <div class="glass-panel px-6 py-3 rounded-2xl shadow-2xl flex items-center space-x-3">
+                <i class="fa-solid fa-snowflake text-cyan-400 text-xl animate-spin" style="animation-duration: 8s;"></i>
+                <div>
+                    <h1 class="pixel-font text-sm text-cyan-300 tracking-wider">PIXEL SNOW</h1>
+                    <p class="text-xs text-slate-400 mt-1">Retro Pixel Christmas Screen Saver</p>
+                </div>
+            </div>
+
+            <div class="flex items-center space-x-3">
+                <button id="settings-btn" class="glass-panel px-4 py-3 rounded-xl hover:bg-slate-800 transition shadow-lg text-white flex items-center space-x-2 text-xs" title="Adjust Snow Settings">
+                    <i class="fa-solid fa-sliders text-cyan-400"></i>
+                    <span>Snow</span>
+                </button>
+                <button id="fullscreen-btn" class="glass-panel p-3 rounded-xl hover:bg-slate-800 transition shadow-lg text-white" title="Toggle Fullscreen">
+                    <i class="fa-solid fa-expand"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Settings Modal Panel -->
+        <div id="settings-panel" class="absolute top-20 right-6 glass-panel p-6 rounded-2xl shadow-2xl w-80 pointer-events-auto hidden transition-all duration-300">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="pixel-font text-xs text-cyan-300 flex items-center space-x-2">
+                    <i class="fa-solid fa-gear"></i><span>Snow Controls</span>
+                </h3>
+                <button id="close-settings" class="text-slate-400 hover:text-white transition text-sm" title="Close Controls">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="space-y-4 text-xs">
+                <!-- Fall Speed Control -->
+                <div>
+                    <div class="flex justify-between mb-1 text-slate-300">
+                        <span>Fall Speed</span>
+                        <span id="speed-val" class="text-cyan-400 font-mono">1.7x</span>
+                    </div>
+                    <input type="range" id="speed-slider" min="0.2" max="3.0" step="0.1" value="1.7" class="w-full">
+                </div>
+
+                <!-- Snowflake Density Control -->
+                <div>
+                    <div class="flex justify-between mb-1 text-slate-300">
+                        <span>Snowflake Density</span>
+                        <span id="flakes-val" class="text-cyan-400 font-mono">High</span>
+                    </div>
+                    <input type="range" id="flakes-slider" min="50" max="400" step="25" value="300" class="w-full">
+                </div>
+
+                <!-- Sideways Wind Control -->
+                <div>
+                    <div class="flex justify-between mb-1 text-slate-300">
+                        <span>Sideways Motion</span>
+                        <span id="wind-val" class="text-cyan-400 font-mono">Normal</span>
+                    </div>
+                    <input type="range" id="wind-slider" min="0.0" max="2.0" step="0.1" value="1.0" class="w-full">
+                </div>
+
+                <!-- Multi-Screen Layout Control -->
+                <div>
+                    <div class="flex justify-between mb-1 text-slate-300">
+                        <span>Screens in Window</span>
+                        <span id="screen-mode-val" class="text-emerald-400 font-mono">Auto</span>
+                    </div>
+                    <input type="range" id="screen-mode-slider" min="0" max="4" step="1" value="0" class="w-full" title="0 = Auto-detect spanned screens, or force 1-4 screen zones">
+                </div>
+
+                <!-- Reset Scene Button -->
+                <button id="clear-snow-btn" class="w-full bg-slate-800 hover:bg-slate-700 text-cyan-300 py-2 rounded-xl transition font-medium border border-cyan-500/30 shadow">
+                    <i class="fa-solid fa-rotate-right mr-1"></i> Clear Accumulated Snow
+                </button>
+            </div>
+        </div>
+
+        <!-- Center Prompt -->
+        <div id="welcome-prompt" class="self-center text-center glass-panel px-6 py-3 rounded-2xl pointer-events-auto shadow-2xl">
+            <p class="text-xs font-medium text-slate-300">✨ Move your mouse or press any key to view snow controls.</p>
+        </div>
+
+        <!-- Bottom Status Footer -->
+        <div class="self-center glass-panel px-6 py-2 rounded-full pointer-events-auto text-xs text-slate-400 flex items-center space-x-4 shadow-lg">
+            <span><i class="fa-solid fa-desktop text-emerald-400 mr-1"></i> Windows 11 Multi-Screen Ready</span>
+            <span>•</span>
+            <span id="multiscreen-status" class="text-cyan-300">1 Screen Active</span>
+        </div>
+    </div>
+
+    <script>
+        /* =========================================================================
+         * RETRO PIXEL CHRISTMAS SCREEN SAVER
+         * -------------------------------------------------------------------------
+         * Architecture Overview:
+         *   Section 1:  Configuration & Tunable Constants
+         *   Section 2:  Pixel-Art Sprites & Color Palettes
+         *   Section 3:  Global Scene State & Canvas Setup
+         *   Section 4:  Core Math, Grid & Rendering Utilities
+         *   Section 5:  Multi-Screen Synchronization Manager
+         *   Section 6:  Procedural Scene Generation (Stars, Cabin, Snowman, Trees)
+         *   Section 7:  Sky Effects (Aurora Borealis, Stars, Moon, Shooting Stars)
+         *   Section 8:  Character Events (Santa & Presents, SkiFree Yeti, Smoke)
+         *   Section 9:  Snow Physics, Accumulation & Moonlight Sparkle
+         *   Section 10: Main Animation Loop & UI Controls
+         * ========================================================================= */
+
+
+        // =========================================================================
+        // SECTION 1: CONFIGURATION & TUNABLE CONSTANTS
+        // =========================================================================
+
+        const SETTINGS = {
+            pixelSize: 8,                   // Screen pixels per retro grid cell
+            uiHideDelayMs: 5000,            // Milliseconds of inactivity before HUD fades out
+            snowResetThresholdRow: 4,       // Row from top checked for full-screen snow reset
+            snowResetCoverageRatio: 0.85    // Fraction of columns filled at threshold row to reset
+        };
+
+        // User-adjustable settings bound to HUD sliders
+        const userConfig = {
+            fallSpeedMultiplier: 1.7,
+            flakeCount: 300,
+            windMultiplier: 1.0,
+            forcedScreens: 0                // 0 = Auto-detect spanned screens
+        };
+
+        // Tunable parameters for each visual system
+        const SCENE_TUNING = {
+            stars: {
+                minPerScreen: 3,
+                maxPerScreen: 5,
+                maxSkyRowRatio: 0.35
+            },
+            trees: {
+                minPerScreen: 2,
+                maxPerScreen: 4,
+                minBaubleDensity: 0.07,
+                maxBaubleDensity: 0.38,
+                twinkleFraction: 0.25
+            },
+            moon: {
+                row: 4,
+                speedColsPerFrame: 0.004,
+                multiScreenSpeed: 0.00024,
+                sparkleEligibility: 0.24,   // 24% of snow pixels beneath moon catch a glint
+                settledSparkleBaseSpeed: 0.0048,
+                settledSparkleSpeedRange: 0.0066,
+                flakeSparkleSpeed: 0.0096,
+                beamHalfWidth: 8.5,
+                flakeBeamHalfWidth: 7.5
+            },
+            aurora: {
+                phaseStep: 0.014,
+                maxSkyRowRatio: 0.34,
+                alphaSteps: 24
+            },
+            santa: {
+                speed: 0.34,
+                maxFlightsPerCycle: 7,
+                maxPresentsPerCycle: 8,
+                maxPresentsPerPass: 2,
+                initialDelayMin: 960,       // ~16s at 60fps
+                initialDelayRange: 840,
+                returnDelayMin: 1320,       // ~22s at 60fps
+                returnDelayRange: 1200,
+                shakeFrames: 46,
+                nearBurstMarginCols: 10
+            },
+            yeti: {
+                speed: 0.16,
+                maxAppearancesPerCycle: 2,
+                pauseFrames: 85,            // ~1.4s pause before walking back out
+                initialCooldownMin: 1200,
+                initialCooldownRange: 2700,
+                repeatCooldownMin: 1200,
+                repeatCooldownRange: 1800
+            },
+            shootingStar: {
+                initialDelayMin: 240,       // ~4s at 60fps
+                initialDelayRange: 300,
+                repeatDelayMin: 600,        // ~10s at 60fps
+                repeatDelayRange: 840,
+                maxBurstFrames: 34
+            },
+            smoke: {
+                spawnMinFrames: 12,
+                spawnRangeFrames: 10,
+                maxAgeMin: 210,
+                maxAgeRange: 80
+            }
+        };
+
+
+        // =========================================================================
+        // SECTION 2: PIXEL-ART SPRITES & COLOR PALETTES
+        // =========================================================================
+
+        // Subtle snow shades: 60% pure white with delicate frost variations for snowdrift texture
+        const SNOW_COLORS = [
+            '#ffffff', '#ffffff', '#ffffff', '#ffffff', '#ffffff', '#ffffff',
+            '#fdfefe', // Whisper white
+            '#fbfdfe', // Crisp powder white
+            '#f8fbfd', // Soft alabaster snow
+            '#f5f9fc'  // Faintest frost highlight
+        ];
+
+        // 15x15 Pixel Art Moon
+        const MOON_SPRITE = [
+            ".....KKKKK.....",
+            "...KKLDDLLKK...",
+            "..KLMMMMLWWWK..",
+            ".KLMMLWWWWWWWK.",
+            ".KLLLLWWLWWWWK.",
+            "KLLLLLWLMLWLMWK",
+            "KLMMLWWWLWWLMWK",
+            "KMDDMWWWWWWLMWK",
+            "KMDDMWWWWWWWWWK",
+            "KLMMLWWLLLWWWK.",
+            ".KLLLLWLMMLWWK.",
+            ".KLDDLLWMMLWWK.",
+            "..KMMDLLLLWWK..",
+            "...KKMDLLLKK...",
+            ".....KKKKK....."
+        ];
+
+        const MOON_COLORS = {
+            K: '#000000', // Outline
+            W: '#f5f5f5', // Bright lunar highlight
+            L: '#d4d4d4', // Light grey surface
+            M: '#9e9e9e', // Medium grey crater rim
+            D: '#7a7a7a'  // Dark grey crater floor
+        };
+
+        // 21x15 Pixel Art Log Cabin (bare roof & chimney so snow accumulates naturally)
+        const CABIN_SPRITE = [
+            "..............KK.....",
+            ".............CCCC....",
+            ".........PPP..hh.....",
+            "........PPPPP.hh.....",
+            ".......PPRRPPPch.....",
+            "......PPRllRPPPch....",
+            ".....PPRlFFlRPPPch...",
+            "....PPRlFYYFlRPPP....",
+            "..PPPRllFYYFllRPPPP..",
+            ".PPNLLLLFFFFLLLLLLNPP",
+            "...NllDDDDllFFFFFFN..",
+            "...NllDYYDllFYYYYFN..",
+            "...NllDDDDllFYYYYFN..",
+            "...NllDDdDllFFFFFFN..",
+            "..BBSSSSSSllLLLLLLBB."
+        ];
+
+        const CABIN_COLORS = {
+            K: '#2b1d16', // Chimney flue cap
+            C: '#7c3520', // Chimney crown rim
+            h: '#632917', // Chimney brick shaft
+            c: '#4d1f11', // Chimney shaded brick edge
+            P: '#6e3518', // Bare wooden roof shingles
+            R: '#52260f', // Underside roof eaves shadow
+            N: '#6b381d', // Notched log ends
+            L: '#3b1d0e', // Dark horizontal log course
+            l: '#4f2814', // Medium horizontal log course
+            F: '#633216', // Wooden window frame
+            Y: '#ffd84d', // Warm glowing window pane
+            D: '#592b12', // Wooden cabin door
+            d: '#fbbf24', // Golden doorknob
+            S: '#783f1e', // Front wooden porch step
+            B: '#2e160a'  // Cabin base foundation
+        };
+
+        // 17x17 Pixel Art Snowman (single-pixel coal eyes & coal smile)
+        const SNOWMAN_SPRITE = [
+            ".....KKKKKKK.....",
+            ".....KHHhHHK.....",
+            ".....KRRRRRK.....",
+            "...KKKKKKKKKKK...",
+            "....KSWWWWWSK....",
+            "...KSWEWWWEWSK...",
+            "...KWWWWWWWWWK...",
+            "...KSWCWWWCWSK...",
+            "....KSWCCCWSK....",
+            ".T..KRRRRRRRK..T.",
+            ".TTKSWWWWrrWSKTT.",
+            "..TKWWWWCWrrWKT..",
+            "...KWWWWWWWWWK...",
+            "..KSWWWWCWWWWSK..",
+            "..KSWWWWWWWWWSK..",
+            "..KSSWWWCWWWSSK..",
+            "...KKKKKKKKKKK..."
+        ];
+
+        const SNOWMAN_COLORS = {
+            K: '#1e293b', // Crisp dark slate outline
+            H: '#334155', // Top hat charcoal body
+            h: '#475569', // Top hat highlight
+            R: '#dc2626', // Festive red hat band & scarf
+            r: '#b91c1c', // Shaded scarf fringe
+            W: '#ffffff', // Pure white snow body & head
+            S: '#cbd5e1', // Soft icy-grey contour shading
+            E: '#111827', // Single coal pixel eyes
+            C: '#111827', // Coal smile & belly buttons
+            T: '#5c3a21'  // Brown twig arms
+        };
+
+        // 12 Procedural Christmas Tree Silhouettes (from tiny saplings to towering 5-tier spruces)
+        const TREE_TEMPLATES = [
+            { trunkRows: 1, trunkWidth: 1, foliageWidths: [1, 3, 5, 3, 5] },
+            { trunkRows: 1, trunkWidth: 1, foliageWidths: [1, 3, 5, 3, 5, 7] },
+            { trunkRows: 1, trunkWidth: 3, foliageWidths: [1, 3, 7, 5, 9, 11] },
+            { trunkRows: 2, trunkWidth: 3, foliageWidths: [1, 3, 5, 7, 5, 9, 11] },
+            { trunkRows: 2, trunkWidth: 1, foliageWidths: [1, 3, 3, 5, 3, 5, 5, 7, 5, 7] },
+            { trunkRows: 2, trunkWidth: 3, foliageWidths: [1, 3, 5, 3, 5, 7, 5, 7, 9] },
+            { trunkRows: 2, trunkWidth: 3, foliageWidths: [1, 3, 5, 5, 7, 9, 7, 11, 13, 15] },
+            { trunkRows: 3, trunkWidth: 1, foliageWidths: [1, 3, 3, 5, 3, 5, 7, 5, 7, 7, 9, 7, 9] },
+            { trunkRows: 3, trunkWidth: 3, foliageWidths: [1, 3, 5, 7, 5, 7, 9, 7, 9, 11, 13] },
+            { trunkRows: 3, trunkWidth: 3, foliageWidths: [1, 3, 5, 3, 5, 7, 5, 7, 9, 7, 9, 11, 13] },
+            { trunkRows: 3, trunkWidth: 3, foliageWidths: [1, 3, 5, 7, 5, 7, 9, 11, 9, 11, 13, 15] },
+            { trunkRows: 4, trunkWidth: 3, foliageWidths: [1, 3, 5, 3, 5, 7, 5, 7, 9, 11, 9, 11, 13, 11, 13, 15, 17] }
+        ];
+
+        const TREE_FOLIAGE_SHADES = ['#4b6e2a', '#3f6122', '#527830', '#38571e'];
+
+        const TREE_ORNAMENT_STYLES = [
+            { base: '#e63312', bright: '#ff6b4a', glow: '#ffd6cc', dim: '#9e1c05' }, // Red
+            { base: '#009fe3', bright: '#5cd6ff', glow: '#d6f5ff', dim: '#005f8a' }, // Blue
+            { base: '#f2c12e', bright: '#ffe169', glow: '#fff8cc', dim: '#a67b0b' }  // Gold
+        ];
+
+        // 68x23 Pixel Art Santa in Sleigh Pulled by Rudolph (2 galloping animation frames)
+        const SANTA_SPRITE_FRAMES = [
+            [
+                "..................KKKKK............................A..A....A..A.....",
+                "....s...........KKRRRRRKK...................s.....AA.AA...AA.AAy....",
+                "..............WWKRRRRRRRRK........................RAAAA..AAAAA.G....",
+                ".............WWWKRRRRrRRRK........s................bAAA.AAA.b.......",
+                "..s...........WWKWWWWWWWWWK...................s......AAAAA..........",
+                "..........KKKKbbKWWSPPEPPPK........................ooKOOOOK.........",
+                "......s..KGGGGbmKWWSPPPPPppK......................kooOOOOOOKKK......",
+                "........KGGGGGggKWWWWWWWWWpK........s..............KOOOOEOOOOOKNN...",
+                "...ss...KYGGGGggKSWWWWWWWWWWK.......................KOOOOOOOtttNN...",
+                ".......KYYGGGGggKRRRSWWWWWWWWK....YYY...............KOOOOOOOttK.....",
+                ".ssss..KRRRRRRRRKRRRRWWWWWKKdd...YRRRY.............KRRRRRROOK.......",
+                ".......KRRRRRRRRRRRRSSWWWKK..ddd.YR.RYd...KK......KOOORRRyOOOK......",
+                "...ss..KRRRyRRRRyRRRRkkyykkYYYYYYddddd.dddKWtK..KKKOOOOOOOOOOttK....",
+                ".......cRRRRRRRRRRRRRRRRRRRRRRRY..ddddddKWWtKKOOOOOOOOOOOOOOtttK....",
+                ".ssss...cRRRyRRRRyRRRRRRRRRRRRRY.........KOOOOOOOOOOOOOOOOOOtttK....",
+                "........KcRRRRRRRRRRRRRRRRRRRYY...........KooooOOOOttttttOOOOOOK....",
+                "...ss....KccRRRRRRRRRRRRRRRYYK...YY.......KooooOOOOKKKKKKOOOOOOK....",
+                "..........KcccRRRRRRRRRRRYYKK...YY.......KooOOKooOOK....KOO..OOOK...",
+                "...........KKKKKKKKKKKKKKKK....YY.......KooOK..KooK......KOO..OOK...",
+                ".............YY........YY.....YY........EEOK....EEK.......EE...EE...",
+                "............YY........YY.....YY.........EE..........................",
+                "........YYYYYYYYYYYYYYYYYYYYYY......................................",
+                ".........YYYYYYYYYYYYYYYYYYYY......................................."
+            ],
+            [
+                "..................KKKKK.............s..............A..A....A..A.....",
+                "...............KKRRRRRKK..........................AA.AA...AA.AAy....",
+                "....s........WWWKRRRRRRRRK..............s.........RAAAA..AAAAA.G....",
+                ".............WWWKRRRRrRRRK.........................bAAA.AAA.b.......",
+                "..............WWKWWWWWWWWWK........s......s..........AAAAA..........",
+                "...s......KKKKbbKWWSPPEPPPK........................ooKOOOOK.........",
+                ".........KGGGGbmKWWSPPPPPppK...........s..........kooOOOOOOKKK......",
+                "........KGGGGGggKWWWWWWWWWpK.......................KOOOOEOOOOOKNN...",
+                "..sss...KYGGGGggKSWWWWWWWWWWK....s..................KOOOOOOOtttNN...",
+                ".......KYYGGGGggKRRRSWWWWWWWWK....YYY...............KOOOOOOOttK.....",
+                "..sss..KRRRRRRRRKRRRRWWWWWKKdd...YRRRY.............KRRRRRROOK.......",
+                ".......KRRRRRRRRRRRRSSWWWKK..ddddYR.RYdd..KK......KOOORRRyOOOK......",
+                "..ssss.KRRRyRRRRyRRRRkkyykkYYYYYYdddd..ddKWWtK.KKKOOOOOOOOOOttK.....",
+                ".......cRRRRRRRRRRRRRRRRRRRRRRRY...ddddd..KWWtKOOOOOOOOOOOOOOtttK...",
+                "..sss...cRRRyRRRRyRRRRRRRRRRRRRY...........KOOOOOOOOOOOOOOOOOtttK...",
+                "........KcRRRRRRRRRRRRRRRRRRRYY............KooooOOOOttttttOOOOOOK...",
+                "....ss...KccRRRRRRRRRRRRRRRYYK...YY.........KoooOOOOKKKKKKOOOOOOK...",
+                "..........KcccRRRRRRRRRRRYYKK...YY...........KooOOOOK....KOOO.OOK...",
+                "...........KKKKKKKKKKKKKKKK....YY.............KooOOK....KOO...OOK...",
+                ".............YY........YY.....YY...............EEEEK....EE....EE....",
+                "............YY........YY.....YY.....................................",
+                "........YYYYYYYYYYYYYYYYYYYYYY......................................",
+                ".........YYYYYYYYYYYYYYYYYYYY......................................."
+            ]
+        ];
+
+        const SANTA_COLORS = {
+            K: '#1e293b', W: '#ffffff', S: '#cbd5e1', R: '#ef4444',
+            r: '#dc2626', c: '#991b1b', Y: '#f59e0b', y: '#fde047',
+            k: '#0f172a', G: '#22c55e', g: '#15803d', P: '#fdba74',
+            p: '#fb7185', E: '#09090b', m: '#f472b6', b: '#38bdf8',
+            s: '#7dd3fc', d: '#d97706', A: '#854d0e', O: '#c2410c',
+            o: '#9a3412', t: '#ffedd5', N: '#ff1e42'
+        };
+
+        // 9x9 Pixel Art Wrapped Present & Festive Color Palettes
+        const PRESENT_SPRITE = [
+            "..KK.KK..",
+            ".KWRKRWK.",
+            "KKKKRKKKK",
+            "KBSKRKSBK",
+            "KKKKRKKKK",
+            ".KBKRKSK.",
+            ".KSKWKBK.",
+            ".KBKRKSK.",
+            ".KKKKKKK."
+        ];
+
+        const PRESENT_PALETTES = [
+            { K: '#1e293b', R: '#bae6fd', W: '#ffffff', B: '#38bdf8', S: '#4f6ef7' }, // Sky Blue
+            { K: '#1e293b', R: '#fde047', W: '#ffffff', B: '#ef4444', S: '#b91c1c' }, // Crimson Red
+            { K: '#1e293b', R: '#f87171', W: '#ffffff', B: '#22c55e', S: '#15803d' }, // Emerald Green
+            { K: '#1e293b', R: '#fcd34d', W: '#ffffff', B: '#a855f7', S: '#7e22ce' }, // Royal Purple
+            { K: '#1e293b', R: '#ef4444', W: '#ffffff', B: '#fbbf24', S: '#d97706' }, // Golden Amber
+            { K: '#1e293b', R: '#6ee7b7', W: '#ffffff', B: '#f472b6', S: '#db2777' }  // Candy Pink
+        ];
+
+        // 29x37 Pixel Art SkiFree Abominable Snowman (Yeti)
+        const YETI_SPRITE_FRAMES = [
+            [
+                "..K.K........................",
+                ".K.K.........................",
+                ".K.K.K....KKKKK..............",
+                ".KKKKK..KKKGGGKKKK...........",
+                "...KK....KGKKGKKGK........K..",
+                "..K......KGGGGGGGK......KK.K.",
+                "..K......KGGRGRGGK........KK.",
+                "..K......KGGGGGGGK......K.KK.",
+                ".K.......KYMYMYMYK......KKKK.",
+                ".K.......KMMMMMMMK.......KK..",
+                "K........KMMRRRMMK.......K...",
+                "K.......KKYMRRRMYK......K....",
+                ".KK....KGKYMYMYMYK......K....",
+                "...KKKKGGKGGGGGGGKKKKKK.K....",
+                "......KGGGKKKKKKKGGK..KKK....",
+                "......KGGGGGGGGGGGGK.........",
+                ".....KGGGGGGGGGGGGGGK........",
+                ".....KGGGGGGGGGGGGGGK........",
+                ".....KGGGGGGGGGGGGGGK........",
+                ".....KGGGGGGGGGGGGGGK........",
+                ".....KGGGGGGGGGGGGGGK........",
+                ".....KGGGGGGGGGGGGGGK........",
+                ".....KGGGGGGGGGGGGGGK........",
+                "......KGGGGGGGGGGGGK.........",
+                "......KGGGGGGGGGGGGK.........",
+                ".......KGGGGGGGGGGK..........",
+                ".......KGGGGGGGGGGK..........",
+                ".......KKGGGGGGGGKK..........",
+                ".......K.KGGGGGGK.K..........",
+                ".......K..KKKKKK...K.........",
+                ".......K...........K.........",
+                ".......K...........K.........",
+                ".......K............K........",
+                "......K.............K........",
+                "......K.............K........",
+                "......K..............K.......",
+                "......K..............KK......"
+            ],
+            [
+                ".............................",
+                "..K.K.....KKKKK..............",
+                ".K.K....KKKGGGKKKK........K..",
+                ".K.K.K...KGKKGKKGK......KK.K.",
+                ".KKKKK...KGGGGGGGK........KK.",
+                "...KK....KGGRGRGGK......K.KK.",
+                "..K......KGGGGGGGK......KKKK.",
+                "..K......KYMYMYMYK.......KK..",
+                "..K......KMMMMMMMK.......K...",
+                ".K.......KMMRRRMMK......K....",
+                ".K......KKYMRRRMYK......K....",
+                "K......KGKYMYMYMYK......K....",
+                ".KK....KGGKGGGGGGGKKKKKK.K...",
+                "...KKKKGGGKKKKKKKGGK..KKK....",
+                "......KGGGGGGGGGGGGK.........",
+                "......KGGGGGGGGGGGGK.........",
+                ".....KGGGGGGGGGGGGGGK........",
+                ".....KGGGGGGGGGGGGGGK........",
+                ".....KGGGGGGGGGGGGGGK........",
+                ".....KGGGGGGGGGGGGGGK........",
+                ".....KGGGGGGGGGGGGGGK........",
+                ".....KGGGGGGGGGGGGGGK........",
+                ".....KGGGGGGGGGGGGGGK........",
+                "......KGGGGGGGGGGGGK.........",
+                "......KGGGGGGGGGGGGK.........",
+                ".......KGGGGGGGGGGK..........",
+                ".......KGGGGGGGGGGK..........",
+                ".......KKGGGGGGGGKK..........",
+                ".......K.KGGGGGGK.K..........",
+                "........K.KKKKKK..K..........",
+                "........K.........K..........",
+                "........K........K...........",
+                ".......K.........K...........",
+                ".......K........K............",
+                "......K.........K............",
+                ".....KK.........K............",
+                "................KK..........."
+            ]
+        ];
+
+        const YETI_COLORS = {
+            K: '#475569', // Visible charcoal-slate outline, arms, claws & legs
+            M: '#111111', // Deep black inner mouth
+            G: '#a8a8a8', // Classic grey fur body
+            R: '#ef4444', // Red eyes & tongue
+            Y: '#facc15'  // Yellow teeth
+        };
+
+        // 9x9 Pixel Art Shooting Star Head & Celestial Palettes
+        const SHOOTING_STAR_HEAD = [
+            "....t....",
+            "...gWg...",
+            "..gdWdg..",
+            ".ggcWcgg.",
+            "tWWWWWWWt",
+            ".ggcWcgg.",
+            "..gdWdg..",
+            "...gWg...",
+            "....t...."
+        ];
+
+        const SHOOTING_STAR_PALETTES = [
+            {
+                trailRgb: '125, 211, 252', // Celestial Ice Blue
+                head: { W: 'rgba(255,255,255,0.98)', c: 'rgba(224,242,254,0.92)', d: 'rgba(186,230,253,0.80)', t: 'rgba(125,211,252,0.48)', g: 'rgba(56,189,248,0.26)' }
+            },
+            {
+                trailRgb: '253, 224, 71',  // Warm Golden Amber
+                head: { W: 'rgba(255,255,255,0.98)', c: 'rgba(254,249,195,0.92)', d: 'rgba(253,224,71,0.80)', t: 'rgba(250,204,21,0.48)', g: 'rgba(234,179,8,0.26)' }
+            },
+            {
+                trailRgb: '244, 114, 182', // Rose Pink & Magenta
+                head: { W: 'rgba(255,255,255,0.98)', c: 'rgba(252,231,243,0.92)', d: 'rgba(249,168,212,0.80)', t: 'rgba(244,114,182,0.48)', g: 'rgba(236,72,153,0.26)' }
+            },
+            {
+                trailRgb: '110, 231, 183', // Aurora Emerald & Mint
+                head: { W: 'rgba(255,255,255,0.98)', c: 'rgba(209,250,229,0.92)', d: 'rgba(110,231,183,0.80)', t: 'rgba(52,211,153,0.48)', g: 'rgba(16,185,129,0.26)' }
+            },
+            {
+                trailRgb: '196, 181, 253', // Cosmic Lavender & Violet
+                head: { W: 'rgba(255,255,255,0.98)', c: 'rgba(237,233,254,0.92)', d: 'rgba(196,181,253,0.80)', t: 'rgba(167,139,250,0.48)', g: 'rgba(139,92,246,0.26)' }
+            },
+            {
+                trailRgb: '252, 165, 165', // Festive Coral & Crimson
+                head: { W: 'rgba(255,255,255,0.98)', c: 'rgba(254,226,226,0.92)', d: 'rgba(252,165,165,0.80)', t: 'rgba(248,113,113,0.48)', g: 'rgba(239,68,68,0.26)' }
+            }
+        ];
+
+        // Two Layered Aurora Borealis Curtains
+        const AURORA_RIBBONS = [
+            {
+                baseRowRatio: 0.16, freq1: 0.042, freq2: 0.019, speed1: 1.0, speed2: -0.65,
+                amp1: 2.6, amp2: 2.0, maxHeight: 9, baseIntensity: 0.22,
+                colors: ['74, 222, 128', '52, 211, 153', '45, 212, 191', '56, 189, 248', '167, 139, 250', '192, 132, 252']
+            },
+            {
+                baseRowRatio: 0.12, freq1: 0.031, freq2: 0.052, speed1: -0.75, speed2: 0.55,
+                amp1: 2.2, amp2: 1.6, maxHeight: 7, baseIntensity: 0.14,
+                colors: ['45, 212, 191', '56, 189, 248', '129, 140, 248', '192, 132, 252', '232, 121, 249']
+            }
+        ];
+
+
+        // =========================================================================
+        // SECTION 3: GLOBAL SCENE STATE & CANVAS SETUP
+        // =========================================================================
+
+        const canvas = document.getElementById('screenSaverCanvas');
+        const ctx = canvas.getContext('2d');
+        const pixelSize = SETTINGS.pixelSize;
+
+        // Grid dimensions and 2D pixel layers
+        let cols = 0;
+        let rows = 0;
+        let snowMask = [];             // [r][c] => hex color string or null (accumulated snow)
+        let treeGrid = [];             // [r][c] => hex color string or null (trees, cabin, snowman, presents)
+        let treeSurface = [];          // [r][c] => boolean (upward-facing ledges catching 1-pixel snow dusting)
+        let foregroundObjectMask = []; // [r][c] => boolean (structure pixels kept visible above snowy bases)
+
+        // Dynamic entity pools
+        let stars = [];
+        let twinklingBaubles = [];
+        let cabinWindowPixels = [];
+        let snowmen = [];
+        let occupiedGroundIntervals = [];
+        let flakes = [];
+        let fallingPresents = [];
+
+        // Global animation clocks
+        let twinkleTime = 0;
+        let ambientAirPhase = Math.random() * 1000;
+        let auroraPhase = Math.random() * 100;
+
+        // Moon tracking state
+        const moonState = {
+            colFloat: 6,
+            currentBaseCol: 6
+        };
+
+        // Cabin chimney smoke state
+        const smokeState = {
+            origin: null,
+            puffs: [],
+            spawnTimer: 0
+        };
+
+        // Santa sleigh & present drop state
+        const santaState = {
+            active: false,
+            colFloat: -72,
+            baseRow: 6,
+            shakeTimer: 0,
+            flightsThisCycle: 0,
+            presentsDroppedThisCycle: 0,
+            nextFlightTimer: 600,
+            dropQueue: []
+        };
+
+        // SkiFree Yeti walk-in state
+        const yetiState = {
+            active: false,
+            appearancesThisCycle: 0,
+            targetFillRatios: [0.18, 0.42],
+            cooldownTimer: 1500,
+            side: 'left',
+            phase: 'entering', // 'entering' | 'pausing' | 'leaving'
+            colFloat: -30,
+            targetCol: 8,
+            pauseTimer: 0,
+            footRowFloat: 0
+        };
+
+        // Shooting star & terminal burst state
+        const shootingStarState = {
+            active: false,
+            fadingOnly: false,
+            timer: 240,
+            x: 0,
+            y: 0,
+            vx: 0,
+            vy: 0,
+            gravity: 0.0028,
+            steps: 0,
+            maxSteps: 55,
+            paletteIdx: -1,
+            palette: SHOOTING_STAR_PALETTES[0],
+            trail: [],
+            burstX: 0,
+            burstY: 0,
+            burstTimer: 0,
+            tendrils: []
+        };
+
+
+        // =========================================================================
+        // SECTION 4: CORE MATH, GRID & RENDERING UTILITIES
+        // =========================================================================
+
+        /** Returns a random integer in [min, max] inclusive. */
+        function randomInt(min, max) {
+            return min + Math.floor(Math.random() * (max - min + 1));
+        }
+
+        /** Returns a random element from a non-empty array. */
+        function randomChoice(arr) {
+            return arr[Math.floor(Math.random() * arr.length)];
+        }
+
+        /** Returns a shuffled shallow copy of an array using Fisher-Yates. */
+        function shuffledCopy(arr) {
+            const copy = [...arr];
+            for (let i = copy.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [copy[i], copy[j]] = [copy[j], copy[i]];
+            }
+            return copy;
+        }
+
+        /** Deterministic 2D hash returning a pseudo-random float in [0, 1). */
+        function hash2D(r, c, multR, multC) {
+            const val = Math.sin(r * multR + c * multC) * 43758.5453;
+            return val - Math.floor(val);
+        }
+
+        /** Allocates a fresh 2D array of size [rows][cols] initialized to defaultVal. */
+        function create2DGrid(defaultVal = null) {
+            return Array.from({ length: rows }, () => new Array(cols).fill(defaultVal));
+        }
+
+        /** Draws a single grid-aligned pixel if within canvas bounds. */
+        function drawPixel(c, r, color) {
+            if (c >= 0 && c < cols && r >= 0 && r < rows) {
+                ctx.fillStyle = color;
+                ctx.fillRect(c * pixelSize, r * pixelSize, pixelSize, pixelSize);
+            }
+        }
+
+        /**
+         * Renders any ASCII pixel-art sprite onto the canvas at (leftCol, topRow).
+         * Supports optional horizontal mirroring via flipX.
+         */
+        function drawSprite(sprite, palette, leftCol, topRow, flipX = false) {
+            const height = sprite.length;
+            const width = sprite[0].length;
+            for (let r = 0; r < height; r++) {
+                const rowStr = sprite[r];
+                for (let c = 0; c < width; c++) {
+                    const srcCol = flipX ? (width - 1 - c) : c;
+                    const ch = rowStr[srcCol];
+                    const color = palette[ch];
+                    if (ch !== '.' && color) {
+                        drawPixel(leftCol + c, topRow + r, color);
+                    }
+                }
+            }
+        }
+
+        /**
+         * Stamps an ASCII sprite into treeGrid & foregroundObjectMask.
+         * Allows snow to pile up across the bottom `snowyBaseRows` while keeping the rest visible.
+         */
+        function stampSpriteToGrid(sprite, palette, leftCol, topRow, options = {}) {
+            const {
+                snowyBaseRows = 2,
+                clearSnow = false,
+                onPixel = null
+            } = options;
+            const height = sprite.length;
+            const width = sprite[0].length;
+
+            for (let r = 0; r < height; r++) {
+                const rowStr = sprite[r];
+                for (let c = 0; c < width; c++) {
+                    const ch = rowStr[c];
+                    const color = palette[ch];
+                    if (ch === '.' || !color) continue;
+
+                    const gr = topRow + r;
+                    const gc = leftCol + c;
+                    if (gr < 0 || gr >= rows || gc < 0 || gc >= cols) continue;
+
+                    treeGrid[gr][gc] = color;
+                    if (clearSnow) snowMask[gr][gc] = null;
+                    if (r < height - snowyBaseRows) {
+                        foregroundObjectMask[gr][gc] = true;
+                    }
+                    if (onPixel) onPixel(ch, r, c, gr, gc);
+                }
+            }
+        }
+
+        /** Scans treeGrid to mark upward-facing surfaces that can catch a 1-pixel snow dusting. */
+        function refreshTreeSurfaces(minR = 1, maxR = rows - 1, minC = 0, maxC = cols - 1) {
+            const rStart = Math.max(1, minR);
+            const rEnd = Math.min(rows - 1, maxR);
+            const cStart = Math.max(0, minC);
+            const cEnd = Math.min(cols - 1, maxC);
+
+            for (let r = rStart; r <= rEnd; r++) {
+                for (let c = cStart; c <= cEnd; c++) {
+                    if (treeGrid[r][c] !== null && treeGrid[r - 1][c] === null) {
+                        treeSurface[r][c] = true;
+                    }
+                }
+            }
+        }
+
+
+        // =========================================================================
+        // SECTION 5: MULTI-SCREEN SYNCHRONIZATION MANAGER
+        // =========================================================================
+
+        const multiScreen = {
+            instanceId: Math.random().toString(36).substring(2, 10),
+            channel: null,
+            peers: new Map(),
+
+            init() {
+                try {
+                    if (typeof BroadcastChannel === 'undefined') return;
+                    this.channel = new BroadcastChannel('pixel_christmas_multiscreen_v1');
+                    this.channel.onmessage = (e) => this.handleMessage(e.data);
+                    setInterval(() => {
+                        this.broadcastState();
+                        this.updateStatusUI();
+                    }, 1000);
+                } catch (err) {
+                    this.channel = null;
+                }
+            },
+
+            getLocalScreenCount() {
+                if (userConfig.forcedScreens > 0) return userConfig.forcedScreens;
+                const singleScreenW = Math.max(800, window.screen?.width || 1920);
+                return Math.max(1, Math.round(window.innerWidth / singleScreenW));
+            },
+
+            broadcastState() {
+                if (!this.channel) return;
+                this.channel.postMessage({
+                    type: 'heartbeat',
+                    id: this.instanceId,
+                    screenX: window.screenX ?? window.screenLeft ?? 0,
+                    cols: cols || 200,
+                    spannedScreens: this.getLocalScreenCount(),
+                    timestamp: Date.now()
+                });
+            },
+
+            getSortedWindows() {
+                const now = Date.now();
+                for (const [id, peer] of this.peers.entries()) {
+                    if (now - peer.timestamp > 3500) this.peers.delete(id);
+                }
+                const all = [
+                    {
+                        id: this.instanceId,
+                        screenX: window.screenX ?? window.screenLeft ?? 0,
+                        cols: cols || 200,
+                        spannedScreens: this.getLocalScreenCount()
+                    },
+                    ...Array.from(this.peers.values())
+                ];
+                return all.sort((a, b) => (a.screenX - b.screenX) || a.id.localeCompare(b.id));
+            },
+
+            updateStatusUI() {
+                const totalScreens = this.getSortedWindows().reduce((sum, w) => sum + (w.spannedScreens || 1), 0);
+                const statusEl = document.getElementById('multiscreen-status');
+                if (statusEl) {
+                    statusEl.innerText = totalScreens > 1 ? `${totalScreens} Screens Linked` : '1 Screen Active';
+                }
+            },
+
+            transferFlake(direction, flake) {
+                const windows = this.getSortedWindows();
+                if (windows.length <= 1 || !this.channel) return false;
+
+                const myIdx = windows.findIndex(w => w.id === this.instanceId);
+                if (myIdx === -1) return false;
+
+                const targetWin = windows[(myIdx + direction + windows.length) % windows.length];
+                if (!targetWin || targetWin.id === this.instanceId) return false;
+
+                this.channel.postMessage({
+                    type: 'flake-transfer',
+                    targetId: targetWin.id,
+                    enterSide: direction > 0 ? 'left' : 'right',
+                    yRatio: flake.y / Math.max(1, canvas.height),
+                    baseSpeed: flake.baseSpeed,
+                    vx: flake.vx,
+                    targetVx: flake.targetVx,
+                    flutterTimer: flake.flutterTimer,
+                    buoyancy: flake.buoyancy,
+                    colorHex: flake.colorHex,
+                    ignoreTree: flake.ignoreTree
+                });
+                return true;
+            },
+
+            handleMessage(data) {
+                if (!data) return;
+                if (data.type === 'heartbeat' && data.id !== this.instanceId) {
+                    this.peers.set(data.id, data);
+                    this.updateStatusUI();
+                } else if (data.type === 'flake-transfer' && data.targetId === this.instanceId && flakes.length > 0) {
+                    const f = randomChoice(flakes);
+                    f.col = data.enterSide === 'left' ? 0 : Math.max(0, cols - 1);
+                    f.x = f.col * pixelSize;
+                    f.fractionalY = Math.min(canvas.height - pixelSize * 2, Math.max(0, data.yRatio * canvas.height));
+                    f.y = Math.floor(f.fractionalY / pixelSize) * pixelSize;
+                    f.baseSpeed = data.baseSpeed;
+                    f.vx = data.vx || 0;
+                    f.targetVx = data.targetVx || 0;
+                    f.flutterTimer = data.flutterTimer || 20;
+                    f.buoyancy = data.buoyancy || 0.5;
+                    f.colorHex = data.colorHex || randomChoice(SNOW_COLORS);
+                    f.ignoreTree = data.ignoreTree;
+                    f.columnAccumulator = 0;
+                }
+            }
+        };
+
+
+        // =========================================================================
+        // SECTION 6: PROCEDURAL SCENE GENERATION (STARS, CABIN, SNOWMAN, TREES)
+        // =========================================================================
+
+        /** Generates 3 to 5 spaced yellow 5-pixel cross stars per screen zone. */
+        function generateStars() {
+            stars = [];
+            const numScreens = multiScreen.getLocalScreenCount();
+            const screenCols = cols / numScreens;
+            const maxSkyRow = Math.max(8, Math.floor(rows * SCENE_TUNING.stars.maxSkyRowRatio));
+
+            for (let s = 0; s < numScreens; s++) {
+                const startCol = Math.floor(s * screenCols);
+                const endCol = Math.floor((s + 1) * screenCols);
+                const spanCols = endCol - startCol;
+                if (spanCols < 10) continue;
+
+                const targetCount = randomInt(SCENE_TUNING.stars.minPerScreen, SCENE_TUNING.stars.maxPerScreen);
+                let placed = 0;
+                let attempts = 0;
+
+                while (placed < targetCount && attempts < 200) {
+                    attempts++;
+                    const c = startCol + 4 + Math.floor(Math.random() * Math.max(1, spanCols - 8));
+                    const r = 3 + Math.floor(Math.random() * Math.max(1, maxSkyRow - 4));
+
+                    const tooClose = stars.some(st => Math.abs(st.c - c) < 6 && Math.abs(st.r - r) < 5);
+                    if (!tooClose) {
+                        stars.push({
+                            c,
+                            r,
+                            phase: Math.random() * Math.PI * 2,
+                            speed: 0.015 + Math.random() * 0.018
+                        });
+                        placed++;
+                    }
+                }
+            }
+        }
+
+        /** Places 1 cozy log cabin on the ground and registers its chimney & flickering windows. */
+        function placeCabin(numScreens, screenCols, placedFootprints) {
+            const cabinW = CABIN_SPRITE[0].length;
+            const cabinH = CABIN_SPRITE.length;
+            const halfW = Math.floor(cabinW / 2);
+
+            const chosenScreen = Math.floor(Math.random() * numScreens);
+            const minCol = Math.floor(chosenScreen * screenCols) + halfW + 4;
+            const maxCol = Math.floor((chosenScreen + 1) * screenCols) - halfW - 5;
+
+            if (maxCol <= minCol || rows <= cabinH + 4) return;
+
+            const centerCol = randomInt(minCol, maxCol);
+            const leftCol = centerCol - halfW;
+            const topRow = rows - cabinH;
+
+            smokeState.origin = { col: leftCol + 14.5, row: topRow - 1 };
+
+            const windowRhythms = {
+                attic: { phase: Math.random() * Math.PI * 2, speed: 0.024 + Math.random() * 0.012 },
+                door:  { phase: Math.random() * Math.PI * 2, speed: 0.026 + Math.random() * 0.012 },
+                main:  { phase: Math.random() * Math.PI * 2, speed: 0.028 + Math.random() * 0.014 }
+            };
+
+            stampSpriteToGrid(CABIN_SPRITE, CABIN_COLORS, leftCol, topRow, {
+                snowyBaseRows: 2,
+                onPixel: (ch, r, c, gr, gc) => {
+                    if (ch !== 'Y') return;
+                    const group = r <= 8 ? windowRhythms.attic : (c <= 10 ? windowRhythms.door : windowRhythms.main);
+                    cabinWindowPixels.push({
+                        r: gr,
+                        c: gc,
+                        phase: group.phase + c * 0.35 + r * 0.5,
+                        speed: group.speed
+                    });
+                }
+            });
+
+            placedFootprints.push({ col: centerCol, halfWidth: halfW + 1 });
+            occupiedGroundIntervals.push({ start: leftCol - 2, end: leftCol + cabinW + 1 });
+        }
+
+        /** Guarantees 1 winking pixel snowman per screen zone (counts toward max tree count). */
+        function placeSnowman(screenStartCol, screenEndCol, placedFootprints) {
+            const smW = SNOWMAN_SPRITE[0].length;
+            const smH = SNOWMAN_SPRITE.length;
+            const halfW = Math.floor(smW / 2);
+            if (rows <= smH + 2) return false;
+
+            const minCol = Math.max(halfW + 1, screenStartCol + halfW + 3);
+            const maxCol = Math.min(cols - halfW - 2, screenEndCol - halfW - 4);
+            if (maxCol < minCol) return false;
+
+            const candidates = [];
+            for (let c = minCol; c <= maxCol; c++) candidates.push(c);
+            const shuffled = shuffledCopy(candidates);
+
+            const chosenCol = shuffled.find(
+                c => !placedFootprints.some(t => Math.abs(t.col - c) < (t.halfWidth + halfW + 4))
+            ) ?? shuffled[0];
+
+            const leftCol = chosenCol - halfW;
+            const topRow = rows - smH;
+
+            stampSpriteToGrid(SNOWMAN_SPRITE, SNOWMAN_COLORS, leftCol, topRow, { snowyBaseRows: 2 });
+
+            snowmen.push({
+                leftEye: { r: topRow + 5, c: leftCol + 6 },
+                rightEye: { r: topRow + 5, c: leftCol + 10 },
+                winking: false,
+                winkSide: 'right',
+                timer: randomInt(360, 840) // ~6 to 14s until first wink
+            });
+
+            placedFootprints.push({ col: chosenCol, halfWidth: halfW + 1 });
+            occupiedGroundIntervals.push({ start: leftCol - 2, end: leftCol + smW + 1 });
+            return true;
+        }
+
+        /** Builds a single decorated Christmas tree (trunk, foliage, baubles, and star topper). */
+        function buildTree(centerCol, baseTemplate) {
+            const foliageWidths = [...baseTemplate.foliageWidths];
+            if (foliageWidths.length > 8 && Math.random() < 0.35) {
+                foliageWidths.push(Math.min(17, foliageWidths[foliageWidths.length - 1] + 2));
+            }
+
+            const groundRow = rows - 1;
+            const baseSnowRows = Math.min(3, Math.max(2, baseTemplate.trunkRows + 1));
+            const visibleThresholdRow = groundRow - baseSnowRows;
+            let currentRow = groundRow;
+
+            // 1. Trunk
+            const trunkHalf = Math.floor((baseTemplate.trunkWidth || 3) / 2);
+            for (let t = 0; t < baseTemplate.trunkRows && currentRow >= 0; t++, currentRow--) {
+                for (let dx = -trunkHalf; dx <= trunkHalf; dx++) {
+                    treeGrid[currentRow][centerCol + dx] = '#633714';
+                    if (currentRow <= visibleThresholdRow) {
+                        foregroundObjectMask[currentRow][centerCol + dx] = true;
+                    }
+                }
+            }
+
+            // 2. Tiered Evergreen Foliage
+            const treeGreen = randomChoice(TREE_FOLIAGE_SHADES);
+            const foliageCoords = [];
+            for (let i = foliageWidths.length - 1; i >= 0 && currentRow >= 0; i--, currentRow--) {
+                const half = Math.floor(foliageWidths[i] / 2);
+                for (let dx = -half; dx <= half; dx++) {
+                    const c = centerCol + dx;
+                    treeGrid[currentRow][c] = treeGreen;
+                    if (currentRow <= visibleThresholdRow) {
+                        foregroundObjectMask[currentRow][c] = true;
+                    }
+                    if (Math.abs(dx) < half && i > 0 && currentRow <= visibleThresholdRow) {
+                        foliageCoords.push({ r: currentRow, c });
+                    }
+                }
+            }
+
+            // 3. Ornaments & Twinkling Lights
+            const { minBaubleDensity, maxBaubleDensity, twinkleFraction } = SCENE_TUNING.trees;
+            const baubleDensity = minBaubleDensity + Math.random() * (maxBaubleDensity - minBaubleDensity);
+            const targetOrnaments = Math.max(2, Math.round(foliageCoords.length * baubleDensity));
+            const colorOffset = Math.floor(Math.random() * TREE_ORNAMENT_STYLES.length);
+            const placedBaubles = [];
+
+            for (const cell of shuffledCopy(foliageCoords)) {
+                if (placedBaubles.length >= targetOrnaments) break;
+                const tooClose = placedBaubles.some(o => (Math.abs(o.r - cell.r) + Math.abs(o.c - cell.c)) <= 1);
+                if (!tooClose) {
+                    const style = TREE_ORNAMENT_STYLES[(placedBaubles.length + colorOffset) % TREE_ORNAMENT_STYLES.length];
+                    treeGrid[cell.r][cell.c] = style.base;
+                    placedBaubles.push({ r: cell.r, c: cell.c, style });
+                }
+            }
+
+            if (placedBaubles.length > 0) {
+                const maxTwinkling = Math.max(1, Math.ceil(placedBaubles.length * twinkleFraction));
+                const numTwinkling = randomInt(1, maxTwinkling);
+                const chosenTwinklers = shuffledCopy(placedBaubles).slice(0, numTwinkling);
+
+                for (const b of chosenTwinklers) {
+                    twinklingBaubles.push({
+                        r: b.r,
+                        c: b.c,
+                        ...b.style,
+                        phase: Math.random() * Math.PI * 2,
+                        speed: 0.032 + Math.random() * 0.038
+                    });
+                }
+            }
+
+            // 4. 5-Pixel Yellow Cross Star Topper
+            for (const width of [1, 3, 1]) {
+                if (currentRow < 0) break;
+                const half = Math.floor(width / 2);
+                for (let dx = -half; dx <= half; dx++) {
+                    treeGrid[currentRow][centerCol + dx] = '#f2c12e';
+                    foregroundObjectMask[currentRow][centerCol + dx] = true;
+                }
+                currentRow--;
+            }
+        }
+
+        /** Generates the full ground scene: cabin, guaranteed snowman, and Christmas trees. */
+        function generateGroundScene() {
+            treeGrid = create2DGrid(null);
+            treeSurface = create2DGrid(false);
+            foregroundObjectMask = create2DGrid(false);
+            twinklingBaubles = [];
+            cabinWindowPixels = [];
+            snowmen = [];
+            occupiedGroundIntervals = [];
+            smokeState.origin = null;
+            smokeState.puffs = [];
+            smokeState.spawnTimer = 0;
+
+            const numScreens = multiScreen.getLocalScreenCount();
+            const screenCols = cols / numScreens;
+            const placedFootprints = [];
+
+            placeCabin(numScreens, screenCols, placedFootprints);
+
+            for (let s = 0; s < numScreens; s++) {
+                const screenStartCol = Math.floor(s * screenCols);
+                const screenEndCol = Math.floor((s + 1) * screenCols);
+                const targetObjects = randomInt(SCENE_TUNING.trees.minPerScreen, SCENE_TUNING.trees.maxPerScreen);
+                const templateOrder = shuffledCopy(TREE_TEMPLATES);
+
+                let placedOnScreen = placeSnowman(screenStartCol, screenEndCol, placedFootprints) ? 1 : 0;
+                let attempts = 0;
+
+                while (placedOnScreen < targetObjects && attempts < 240) {
+                    attempts++;
+                    const template = attempts <= templateOrder.length
+                        ? templateOrder[placedOnScreen % templateOrder.length]
+                        : randomChoice(TREE_TEMPLATES);
+
+                    const maxHalfW = Math.floor((Math.max(...template.foliageWidths) + 2) / 2);
+                    const minCol = screenStartCol + maxHalfW + 3;
+                    const maxCol = screenEndCol - maxHalfW - 4;
+                    if (maxCol <= minCol) break;
+
+                    const centerCol = randomInt(minCol, maxCol);
+                    const overlaps = placedFootprints.some(t => Math.abs(t.col - centerCol) < (t.halfWidth + maxHalfW + 4));
+                    if (overlaps) continue;
+
+                    placedFootprints.push({ col: centerCol, halfWidth: maxHalfW });
+                    occupiedGroundIntervals.push({ start: centerCol - maxHalfW - 1, end: centerCol + maxHalfW + 1 });
+                    buildTree(centerCol, template);
+                    placedOnScreen++;
+                }
+            }
+
+            refreshTreeSurfaces();
+        }
+
+        /** Resets snow, stars, ground structures, and all timed character/sky events. */
+        function initScene() {
+            snowMask = create2DGrid(null);
+            generateStars();
+            generateGroundScene();
+            resetSantaCycle();
+            resetYetiCycle();
+            resetShootingStar();
+        }
+
+
+        // =========================================================================
+        // SECTION 7: SKY EFFECTS (AURORA BOREALIS, STARS, MOON, SHOOTING STARS)
+        // =========================================================================
+
+        /** Renders two undulating pixel-art Northern Lights curtains across the upper sky. */
+        function drawAurora() {
+            if (rows < 18 || cols < 20) return;
+
+            const maxAuroraRow = Math.floor(rows * SCENE_TUNING.aurora.maxSkyRowRatio);
+            const alphaSteps = SCENE_TUNING.aurora.alphaSteps;
+            const globalBreath = 0.78 + 0.22 * Math.sin(auroraPhase * 0.35);
+            const auroraCells = new Map();
+
+            const recordCell = (r, c, rgb, alpha) => {
+                if (alpha < 0.025) return;
+                const key = r * cols + c;
+                const prev = auroraCells.get(key);
+                if (!prev || alpha > prev.alpha) {
+                    auroraCells.set(key, { rgb, alpha });
+                }
+            };
+
+            AURORA_RIBBONS.forEach((ribbon, idx) => {
+                const centerRow = Math.max(6, Math.floor(rows * ribbon.baseRowRatio));
+                const intensity = ribbon.baseIntensity * globalBreath;
+
+                for (let c = 0; c < cols; c++) {
+                    const envWave =
+                        Math.sin(c * 0.018 + auroraPhase * 0.25 + idx * 2.1) * 0.55 +
+                        Math.cos(c * 0.034 - auroraPhase * 0.18 + idx * 1.3) * 0.45;
+                    const envelope = Math.max(0, Math.min(1, (envWave + 0.55) / 1.35));
+                    if (envelope <= 0.06) continue;
+
+                    const waveOffset =
+                        Math.sin(c * ribbon.freq1 + auroraPhase * ribbon.speed1) * ribbon.amp1 +
+                        Math.cos(c * ribbon.freq2 + auroraPhase * ribbon.speed2) * ribbon.amp2 +
+                        Math.sin(c * 0.11 + auroraPhase * 1.6 + idx) * 0.7;
+
+                    const bottomRow = Math.min(maxAuroraRow, Math.max(4, Math.round(centerRow + waveOffset)));
+                    const rayWave =
+                        0.5 +
+                        0.30 * Math.sin(c * 0.42 + auroraPhase * 2.4 + idx * 1.7) +
+                        0.20 * Math.cos(c * 0.23 - auroraPhase * 1.9);
+
+                    const rayHeight = Math.max(3, Math.round((3 + rayWave * (ribbon.maxHeight - 3)) * (0.55 + 0.45 * envelope)));
+                    const peakAlpha = intensity * envelope * (0.65 + 0.35 * rayWave);
+
+                    // Faint 1-pixel lower edge glow
+                    if (bottomRow + 1 <= maxAuroraRow && peakAlpha > 0.07) {
+                        const fringeAlpha = Math.round(peakAlpha * 0.38 * alphaSteps) / alphaSteps;
+                        recordCell(bottomRow + 1, c, ribbon.colors[0], fringeAlpha);
+                    }
+
+                    // Vertical shimmering curtain rays
+                    for (let h = 0; h < rayHeight; h++) {
+                        const r = bottomRow - h;
+                        if (r < 1) break;
+
+                        const heightFrac = h / Math.max(1, rayHeight - 1);
+                        const profile = h === 0 ? 0.88 : (h === 1 ? 1.0 : Math.pow(1 - heightFrac, 1.35));
+                        const steppedAlpha = Math.round(peakAlpha * profile * alphaSteps) / alphaSteps;
+                        const colorIdx = Math.min(ribbon.colors.length - 1, Math.floor(heightFrac * ribbon.colors.length));
+                        recordCell(r, c, ribbon.colors[colorIdx], steppedAlpha);
+                    }
+                }
+            });
+
+            for (const [key, cell] of auroraCells.entries()) {
+                drawPixel(key % cols, Math.floor(key / cols), `rgba(${cell.rgb}, ${cell.alpha.toFixed(3)})`);
+            }
+        }
+
+        /** Draws 5-pixel twinkling yellow cross stars in the sky. */
+        function drawStars() {
+            for (const st of stars) {
+                const wave = Math.sin(twinkleTime * st.speed + st.phase);
+                let centerColor = '#f2c12e';
+                let armColor = '#f2c12e';
+
+                if (wave > 0.62) {
+                    centerColor = '#fff6b3';
+                    armColor = '#fae06b';
+                } else if (wave > 0.30) {
+                    centerColor = '#fce57e';
+                } else if (wave < -0.60) {
+                    centerColor = '#d9ab24';
+                    armColor = '#b38612';
+                }
+
+                drawPixel(st.c - 1, st.r, armColor);
+                drawPixel(st.c + 1, st.r, armColor);
+                drawPixel(st.c, st.r - 1, armColor);
+                drawPixel(st.c, st.r + 1, armColor);
+                drawPixel(st.c, st.r, centerColor);
+            }
+        }
+
+        /** Updates and renders the 15x15 pixel moon (synchronized across multi-screen windows). */
+        function updateAndDrawMoon() {
+            const windows = multiScreen.getSortedWindows();
+            let baseCol;
+
+            if (windows.length > 1) {
+                let totalCols = 0;
+                let myColOffset = 0;
+                for (const w of windows) {
+                    if (w.id === multiScreen.instanceId) myColOffset = totalCols;
+                    totalCols += w.cols;
+                }
+                const globalCol = ((Date.now() * SCENE_TUNING.moon.multiScreenSpeed) % (totalCols + 18)) - 16;
+                baseCol = Math.floor(globalCol - myColOffset);
+            } else {
+                moonState.colFloat += SCENE_TUNING.moon.speedColsPerFrame;
+                if (moonState.colFloat > cols + 2) moonState.colFloat = -16;
+                baseCol = Math.floor(moonState.colFloat);
+            }
+
+            moonState.currentBaseCol = baseCol;
+            drawSprite(MOON_SPRITE, MOON_COLORS, baseCol, SCENE_TUNING.moon.row);
+        }
+
+        /** Resets the shooting star timer and clears any active trail or burst tendrils. */
+        function resetShootingStar() {
+            const cfg = SCENE_TUNING.shootingStar;
+            shootingStarState.active = false;
+            shootingStarState.fadingOnly = false;
+            shootingStarState.trail = [];
+            shootingStarState.tendrils = [];
+            shootingStarState.burstTimer = 0;
+            shootingStarState.timer = cfg.initialDelayMin + Math.floor(Math.random() * cfg.initialDelayRange);
+        }
+
+        /** Launches a new randomized colored shooting star across the upper sky. */
+        function startShootingStar() {
+            if (cols < 30 || rows < 20) return;
+
+            // Guarantee a different color palette from the previous shooting star
+            let nextIdx = Math.floor(Math.random() * SHOOTING_STAR_PALETTES.length);
+            if (SHOOTING_STAR_PALETTES.length > 1 && nextIdx === shootingStarState.paletteIdx) {
+                nextIdx = (nextIdx + 1 + Math.floor(Math.random() * (SHOOTING_STAR_PALETTES.length - 1))) % SHOOTING_STAR_PALETTES.length;
+            }
+            shootingStarState.paletteIdx = nextIdx;
+            shootingStarState.palette = SHOOTING_STAR_PALETTES[nextIdx];
+
+            const rightToLeft = Math.random() < 0.75;
+            const dir = rightToLeft ? -1 : 1;
+
+            shootingStarState.x = rightToLeft
+                ? Math.floor(cols * (0.72 + Math.random() * 0.24))
+                : Math.floor(cols * (0.04 + Math.random() * 0.24));
+            shootingStarState.y = 3 + Math.random() * Math.max(4, Math.floor(rows * 0.10));
+            shootingStarState.vx = dir * (0.80 + Math.random() * 0.25);
+            shootingStarState.vy = 0.08 + Math.random() * 0.06;
+            shootingStarState.gravity = 0.0010 + Math.random() * 0.0007;
+            shootingStarState.steps = 0;
+            shootingStarState.maxSteps = Math.floor(Math.min(cols * 0.85, 110 + Math.random() * 55));
+            shootingStarState.trail = [];
+            shootingStarState.tendrils = [];
+            shootingStarState.burstTimer = 0;
+            shootingStarState.active = true;
+            shootingStarState.fadingOnly = false;
+        }
+
+        /** Triggers a small terminal explosion with outward-curling tendrils; shakes Santa if nearby. */
+        function triggerShootingStarBurst() {
+            const st = shootingStarState;
+            st.fadingOnly = true;
+            st.burstX = Math.round(st.x);
+            st.burstY = Math.round(st.y);
+            st.burstTimer = 0;
+            st.tendrils = [];
+
+            const tendrilCount = randomInt(4, 6);
+            const baseAngle = Math.random() * Math.PI * 2;
+
+            for (let i = 0; i < tendrilCount; i++) {
+                const angle = baseAngle + (i * Math.PI * 2) / tendrilCount + (Math.random() - 0.5) * 0.45;
+                const speed = 0.28 + Math.random() * 0.22;
+                st.tendrils.push({
+                    x: st.x,
+                    y: st.y,
+                    vx: Math.cos(angle) * speed + st.vx * 0.12,
+                    vy: Math.sin(angle) * speed + st.vy * 0.12,
+                    curl: (Math.random() - 0.5) * 0.06,
+                    age: 0,
+                    maxAge: randomInt(20, 33),
+                    nodes: [{ c: st.burstX, r: st.burstY }]
+                });
+            }
+
+            // Easter egg: if the burst happens on or near Santa, shake his sleigh & spill 3 presents off-screen
+            if (santaState.active) {
+                const spriteW = SANTA_SPRITE_FRAMES[0][0].length;
+                const spriteH = SANTA_SPRITE_FRAMES[0].length;
+                const santaLeft = Math.floor(santaState.colFloat);
+                const santaTop = santaState.baseRow + Math.round(Math.sin(santaState.colFloat * 0.12));
+                const margin = SCENE_TUNING.santa.nearBurstMarginCols;
+
+                const isNearSanta =
+                    st.burstX >= santaLeft - margin &&
+                    st.burstX <= santaLeft + spriteW + margin &&
+                    st.burstY >= santaTop - margin &&
+                    st.burstY <= santaTop + spriteH + margin;
+
+                if (isNearSanta) {
+                    santaState.shakeTimer = SCENE_TUNING.santa.shakeFrames;
+                    const sleighCenter = santaLeft + 18;
+                    for (let i = 0; i < 3; i++) {
+                        const startCol = Math.max(4, Math.min(cols - 5, sleighCenter + (i - 1) * 5));
+                        fallingPresents.push({
+                            col: startCol,
+                            colFloat: startCol,
+                            rowFloat: santaTop + 14 + (i % 2) * 2,
+                            vx: (i - 1) * 0.06 + (Math.random() - 0.5) * 0.03,
+                            vy: 0.30 + Math.random() * 0.07,
+                            swayPhase: Math.random() * Math.PI * 2,
+                            palette: randomChoice(PRESENT_PALETTES),
+                            fallOffScreen: true
+                        });
+                    }
+                }
+            }
+        }
+
+        /** Updates and draws the shooting star, its fading ribbon trail, and its terminal burst. */
+        function updateAndDrawShootingStar() {
+            const st = shootingStarState;
+            if (!st.active) {
+                if (--st.timer <= 0) startShootingStar();
+                return;
+            }
+
+            if (!st.fadingOnly) {
+                const prevX = st.x;
+                const prevY = st.y;
+                st.x += st.vx;
+                st.y += st.vy;
+                st.vy += st.gravity;
+                st.steps++;
+
+                const dist = Math.max(1, Math.ceil(Math.hypot(st.x - prevX, st.y - prevY) * 2));
+                for (let i = 1; i <= dist; i++) {
+                    const t = i / dist;
+                    const tc = Math.round(prevX + (st.x - prevX) * t);
+                    const tr = Math.round(prevY + (st.y - prevY) * t);
+                    const last = st.trail[st.trail.length - 1];
+                    if (!last || last.c !== tc || last.r !== tr) {
+                        st.trail.push({ c: tc, r: tr, alpha: 1.0 });
+                    }
+                }
+
+                if (st.steps >= st.maxSteps || st.x < 6 || st.x >= cols - 6 || st.y >= Math.floor(rows * 0.68)) {
+                    triggerShootingStarBurst();
+                }
+            }
+
+            // Fade ribbon trail nodes
+            const fadeRate = st.fadingOnly ? 0.028 : 0.0072;
+            for (let i = st.trail.length - 1; i >= 0; i--) {
+                st.trail[i].alpha -= fadeRate;
+                if (st.trail[i].alpha <= 0) st.trail.splice(i, 1);
+            }
+
+            // Render ribbon trail with feathered edges
+            const trailPixels = new Map();
+            const addTrail = (c, r, a) => {
+                if (c < 0 || c >= cols || r < 0 || r >= rows || a <= 0.02) return;
+                const key = r * cols + c;
+                if (a > (trailPixels.get(key) || 0)) trailPixels.set(key, a);
+            };
+
+            const totalNodes = st.trail.length;
+            for (let i = 0; i < totalNodes; i++) {
+                const pt = st.trail[i];
+                const progress = (i + 1) / Math.max(1, totalNodes);
+                const strength = pt.alpha * (0.25 + 0.75 * progress);
+                addTrail(pt.c, pt.r, strength * 0.46);
+                addTrail(pt.c, pt.r - 1, strength * 0.36);
+                if (progress > 0.25) {
+                    addTrail(pt.c, pt.r + 1, strength * 0.18);
+                    addTrail(pt.c, pt.r - 2, strength * 0.14);
+                }
+            }
+
+            const palette = st.palette || SHOOTING_STAR_PALETTES[0];
+            for (const [key, alpha] of trailPixels.entries()) {
+                drawPixel(key % cols, Math.floor(key / cols), `rgba(${palette.trailRgb}, ${alpha.toFixed(3)})`);
+            }
+
+            // Render either the flying 9x9 star head or the terminal pop & tendrils
+            if (!st.fadingOnly) {
+                const half = Math.floor(SHOOTING_STAR_HEAD.length / 2);
+                drawSprite(SHOOTING_STAR_HEAD, palette.head, Math.round(st.x) - half, Math.round(st.y) - half);
+                return;
+            }
+
+            st.burstTimer++;
+            const headColors = palette.head;
+
+            // Compact central pop during first 12 frames
+            if (st.burstTimer <= 12) {
+                const p = st.burstTimer;
+                drawPixel(st.burstX, st.burstY, p <= 6 ? headColors.W : headColors.c);
+                if (p <= 8) {
+                    const arm = p <= 4 ? headColors.c : headColors.d;
+                    drawPixel(st.burstX - 1, st.burstY, arm);
+                    drawPixel(st.burstX + 1, st.burstY, arm);
+                    drawPixel(st.burstX, st.burstY - 1, arm);
+                    drawPixel(st.burstX, st.burstY + 1, arm);
+                }
+                if (p >= 2 && p <= 6) {
+                    drawPixel(st.burstX - 1, st.burstY - 1, headColors.t);
+                    drawPixel(st.burstX + 1, st.burstY - 1, headColors.t);
+                    drawPixel(st.burstX - 1, st.burstY + 1, headColors.t);
+                    drawPixel(st.burstX + 1, st.burstY + 1, headColors.t);
+                }
+            }
+
+            // Outward-curling tendrils
+            for (let i = st.tendrils.length - 1; i >= 0; i--) {
+                const td = st.tendrils[i];
+                if (++td.age >= td.maxAge) {
+                    st.tendrils.splice(i, 1);
+                    continue;
+                }
+
+                const cosC = Math.cos(td.curl);
+                const sinC = Math.sin(td.curl);
+                const nextVx = (td.vx * cosC - td.vy * sinC) * 0.94;
+                const nextVy = (td.vx * sinC + td.vy * cosC) * 0.94 + 0.007;
+                td.vx = nextVx;
+                td.vy = nextVy;
+                td.x += td.vx;
+                td.y += td.vy;
+
+                const curC = Math.round(td.x);
+                const curR = Math.round(td.y);
+                const last = td.nodes[td.nodes.length - 1];
+                if (!last || last.c !== curC || last.r !== curR) {
+                    td.nodes.push({ c: curC, r: curR });
+                    if (td.nodes.length > 5) td.nodes.shift();
+                }
+
+                const lifeLeft = 1 - td.age / td.maxAge;
+                for (let n = 0; n < td.nodes.length - 1; n++) {
+                    const alpha = lifeLeft * ((n + 1) / td.nodes.length) * 0.65;
+                    if (alpha > 0.04) {
+                        drawPixel(td.nodes[n].c, td.nodes[n].r, `rgba(${palette.trailRgb}, ${alpha.toFixed(3)})`);
+                    }
+                }
+
+                const tip = td.nodes[td.nodes.length - 1];
+                const tipColor = lifeLeft > 0.55 ? headColors.c : (lifeLeft > 0.25 ? headColors.d : headColors.t);
+                drawPixel(tip.c, tip.r, tipColor);
+            }
+
+            if (st.trail.length === 0 && st.tendrils.length === 0 && st.burstTimer >= SCENE_TUNING.shootingStar.maxBurstFrames) {
+                st.active = false;
+                st.fadingOnly = false;
+                st.timer = SCENE_TUNING.shootingStar.repeatDelayMin + Math.floor(Math.random() * SCENE_TUNING.shootingStar.repeatDelayRange);
+            }
+        }
+
+
+        // =========================================================================
+        // SECTION 8: CHARACTER EVENTS (SANTA & PRESENTS, SKIFREE YETI, SMOKE)
+        // =========================================================================
+
+        /** Resets Santa's flight counter and timers for a new snow cycle. */
+        function resetSantaCycle() {
+            const cfg = SCENE_TUNING.santa;
+            fallingPresents = [];
+            santaState.active = false;
+            santaState.shakeTimer = 0;
+            santaState.flightsThisCycle = 0;
+            santaState.presentsDroppedThisCycle = 0;
+            santaState.nextFlightTimer = cfg.initialDelayMin + Math.floor(Math.random() * cfg.initialDelayRange);
+            santaState.dropQueue = [];
+        }
+
+        /** Picks well-spaced column positions for dropped presents, preferring open snow. */
+        function pickPresentDropColumns(count) {
+            const margin = 10;
+            const minSpacing = 11;
+            const chosen = [];
+            const isNearStructure = (c) => occupiedGroundIntervals.some(iv => c >= iv.start && c <= iv.end);
+
+            let attempts = 0;
+            while (chosen.length < count && attempts < 200) {
+                attempts++;
+                const candidate = margin + Math.floor(Math.random() * Math.max(1, cols - margin * 2));
+                if (chosen.some(existing => Math.abs(existing - candidate) < minSpacing)) continue;
+                if (attempts < 120 && isNearStructure(candidate)) continue;
+                chosen.push(candidate);
+            }
+            return chosen.sort((a, b) => a - b);
+        }
+
+        /** Starts a Santa & Rudolph flyover pass across the upper sky. */
+        function startSantaFlight() {
+            const cfg = SCENE_TUNING.santa;
+            if (santaState.active || santaState.flightsThisCycle >= cfg.maxFlightsPerCycle || cols < 30) return;
+
+            santaState.active = true;
+            santaState.colFloat = -SANTA_SPRITE_FRAMES[0][0].length - 2;
+            santaState.baseRow = Math.max(3, Math.min(12, Math.floor(rows * (0.06 + Math.random() * 0.06))));
+
+            const remaining = cfg.maxPresentsPerCycle - santaState.presentsDroppedThisCycle;
+            if (remaining > 0) {
+                const numPresents = randomInt(0, Math.min(cfg.maxPresentsPerPass, remaining));
+                santaState.dropQueue = numPresents > 0 ? pickPresentDropColumns(numPresents) : [];
+                santaState.presentsDroppedThisCycle += santaState.dropQueue.length;
+            } else {
+                santaState.dropQueue = [];
+            }
+        }
+
+        /** Permanently stamps a landed present into treeGrid & refreshes its snow-catching top edge. */
+        function settleLandedPresent(centerCol, bottomRow, palette) {
+            const pH = PRESENT_SPRITE.length;
+            const pW = PRESENT_SPRITE[0].length;
+            const leftCol = centerCol - Math.floor(pW / 2);
+            const topRow = bottomRow - pH + 1;
+
+            // Backfill snow directly under the box so it never floats above a gap
+            for (let c = centerCol - 3; c <= centerCol + 3; c++) {
+                if (c < 0 || c >= cols) continue;
+                for (let r = bottomRow + 1; r < rows; r++) {
+                    if (treeGrid[r][c] === null && !snowMask[r][c]) {
+                        snowMask[r][c] = randomChoice(SNOW_COLORS);
+                    }
+                }
+            }
+
+            stampSpriteToGrid(PRESENT_SPRITE, palette || PRESENT_PALETTES[0], leftCol, topRow, {
+                snowyBaseRows: 2,
+                clearSnow: true
+            });
+            refreshTreeSurfaces(topRow, topRow + pH - 1, leftCol, leftCol + pW - 1);
+            occupiedGroundIntervals.push({ start: leftCol - 2, end: leftCol + pW + 1 });
+        }
+
+        /** Updates and renders Santa's flyover and any falling presents. */
+        function updateAndDrawSantaAndPresents() {
+            const cfg = SCENE_TUNING.santa;
+            const fillRatio = getSnowFillRatio();
+
+            if (!santaState.active && santaState.flightsThisCycle < cfg.maxFlightsPerCycle) {
+                santaState.nextFlightTimer--;
+                const guaranteeFirst = santaState.flightsThisCycle === 0 && fillRatio >= 0.22 && fillRatio < 0.45;
+                const timerReady = santaState.nextFlightTimer <= 0 && fillRatio < 0.78;
+                if (guaranteeFirst || timerReady) startSantaFlight();
+            }
+
+            if (santaState.active) {
+                santaState.colFloat += cfg.speed;
+
+                let shakeCol = 0;
+                let shakeRow = 0;
+                if (santaState.shakeTimer > 0) {
+                    santaState.shakeTimer--;
+                    shakeCol = (santaState.shakeTimer % 2 === 0 ? 1 : -1) * (santaState.shakeTimer > 20 ? 2 : 1);
+                    shakeRow = (Math.floor(santaState.shakeTimer / 2) % 2 === 0 ? 1 : -1);
+                }
+
+                const drawCol = Math.floor(santaState.colFloat) + shakeCol;
+                const sleighDropCol = Math.floor(santaState.colFloat) + 21;
+                const drawRow = santaState.baseRow + Math.round(Math.sin(santaState.colFloat * 0.12)) + shakeRow;
+
+                while (santaState.dropQueue.length > 0 && sleighDropCol >= santaState.dropQueue[0]) {
+                    fallingPresents.push({
+                        col: santaState.dropQueue.shift(),
+                        rowFloat: drawRow + 18,
+                        vy: 0.24 + Math.random() * 0.06,
+                        swayPhase: Math.random() * Math.PI * 2,
+                        palette: randomChoice(PRESENT_PALETTES)
+                    });
+                }
+
+                const frame = SANTA_SPRITE_FRAMES[Math.floor(twinkleTime / 10) % SANTA_SPRITE_FRAMES.length];
+                drawSprite(frame, SANTA_COLORS, drawCol, drawRow);
+
+                if (drawCol > cols + 6) {
+                    santaState.active = false;
+                    santaState.shakeTimer = 0;
+                    santaState.flightsThisCycle++;
+                    santaState.nextFlightTimer = cfg.returnDelayMin + Math.floor(Math.random() * cfg.returnDelayRange);
+                }
+            }
+
+            // Update & draw falling presents
+            const pH = PRESENT_SPRITE.length;
+            const pW = PRESENT_SPRITE[0].length;
+            const halfW = Math.floor(pW / 2);
+
+            for (let i = fallingPresents.length - 1; i >= 0; i--) {
+                const p = fallingPresents[i];
+                p.rowFloat += p.vy * Math.max(0.6, userConfig.fallSpeedMultiplier * 0.65);
+                if (p.vx) {
+                    p.colFloat = (p.colFloat ?? p.col) + p.vx;
+                    p.col = Math.round(p.colFloat);
+                }
+
+                const topRow = Math.floor(p.rowFloat);
+                const bottomRow = topRow + pH - 1;
+
+                if (p.fallOffScreen) {
+                    if (topRow >= rows) {
+                        fallingPresents.splice(i, 1);
+                        continue;
+                    }
+                } else {
+                    let contactCount = 0;
+                    for (let dc = -3; dc <= 3; dc++) {
+                        const cc = p.col + dc;
+                        if (cc >= 0 && cc < cols && (bottomRow + 1 >= rows || snowMask[bottomRow + 1][cc] || treeSurface[bottomRow + 1][cc])) {
+                            contactCount++;
+                        }
+                    }
+
+                    if (bottomRow >= rows - 1 || contactCount >= 3) {
+                        const hasSnowBelow = bottomRow + 1 < rows && Boolean(snowMask[bottomRow + 1][p.col]);
+                        const finalBottom = Math.min(rows - 1, hasSnowBelow ? bottomRow + 1 : bottomRow);
+                        settleLandedPresent(p.col, finalBottom, p.palette);
+                        fallingPresents.splice(i, 1);
+                        continue;
+                    }
+                }
+
+                const sway = Math.round(Math.sin(twinkleTime * 0.08 + p.swayPhase) * 0.6);
+                drawSprite(PRESENT_SPRITE, p.palette || PRESENT_PALETTES[0], p.col - halfW + sway, topRow);
+            }
+        }
+
+        /** Computes the highest snow-fill ratio where the Yeti still fits completely on screen. */
+        function getMaxSafeYetiFillRatio() {
+            const spriteH = YETI_SPRITE_FRAMES[0].length;
+            if (!rows || rows <= spriteH + 8) return 0;
+            return Math.max(0.12, Math.min(0.65, (rows - (spriteH + 5)) / rows));
+        }
+
+        /** Resets the SkiFree Yeti's two walk-in thresholds and cooldown for a new cycle. */
+        function resetYetiCycle() {
+            const cfg = SCENE_TUNING.yeti;
+            yetiState.active = false;
+            yetiState.appearancesThisCycle = 0;
+            yetiState.phase = 'entering';
+            yetiState.pauseTimer = 0;
+
+            const maxSafeFill = getMaxSafeYetiFillRatio();
+            const minFill = Math.min(0.06, maxSafeFill * 0.2);
+            const usableSpan = Math.max(0.08, maxSafeFill * 0.90 - minFill);
+
+            let r1 = minFill + Math.random() * usableSpan;
+            let r2 = minFill + Math.random() * usableSpan;
+            if (r1 > r2) [r1, r2] = [r2, r1];
+
+            const minGap = usableSpan * 0.22;
+            if (r2 - r1 < minGap) {
+                r1 = Math.max(minFill, (r1 + r2) / 2 - minGap / 2);
+                r2 = Math.min(minFill + usableSpan, r1 + minGap);
+            }
+
+            yetiState.targetFillRatios = [r1, r2];
+            yetiState.cooldownTimer = cfg.initialCooldownMin + Math.floor(Math.random() * cfg.initialCooldownRange);
+        }
+
+        /** Attempts to start a Yeti walk-in from whichever screen edge has safe snow headroom. */
+        function startYetiWalk() {
+            const spriteW = YETI_SPRITE_FRAMES[0][0].length;
+            const spriteH = YETI_SPRITE_FRAMES[0].length;
+            if (cols < spriteW + 16 || rows < spriteH + 6) return false;
+
+            const margin = randomInt(8, 14);
+            const leftTarget = margin;
+            const rightTarget = cols - spriteW - margin;
+            const leftFoot = getSnowSurfaceRowAt(leftTarget + Math.floor(spriteW / 2));
+            const rightFoot = getSnowSurfaceRowAt(rightTarget + Math.floor(spriteW / 2));
+
+            const validSides = [];
+            if (leftFoot >= spriteH + 2) validSides.push('left');
+            if (rightFoot >= spriteH + 2) validSides.push('right');
+            if (validSides.length === 0) return false;
+
+            yetiState.side = randomChoice(validSides);
+            yetiState.active = true;
+            yetiState.appearancesThisCycle++;
+            yetiState.phase = 'entering';
+            yetiState.pauseTimer = SCENE_TUNING.yeti.pauseFrames;
+
+            if (yetiState.side === 'left') {
+                yetiState.colFloat = -spriteW;
+                yetiState.targetCol = leftTarget;
+                yetiState.footRowFloat = leftFoot;
+            } else {
+                yetiState.colFloat = cols;
+                yetiState.targetCol = rightTarget;
+                yetiState.footRowFloat = rightFoot;
+            }
+            return true;
+        }
+
+        /** Updates and renders the SkiFree Yeti walking along the current snow level. */
+        function updateAndDrawYeti() {
+            const cfg = SCENE_TUNING.yeti;
+            const spriteW = YETI_SPRITE_FRAMES[0][0].length;
+            const spriteH = YETI_SPRITE_FRAMES[0].length;
+
+            if (!yetiState.active) {
+                if (yetiState.appearancesThisCycle >= cfg.maxAppearancesPerCycle) return;
+                if (yetiState.cooldownTimer > 0) yetiState.cooldownTimer--;
+
+                const fillRatio = getSnowFillRatio();
+                if (fillRatio >= getMaxSafeYetiFillRatio()) return;
+
+                const targetFill = yetiState.targetFillRatios[yetiState.appearancesThisCycle] || 0.25;
+                if (yetiState.cooldownTimer <= 0 && fillRatio >= targetFill) startYetiWalk();
+                return;
+            }
+
+            const isLeft = yetiState.side === 'left';
+            if (yetiState.phase === 'entering') {
+                yetiState.colFloat += isLeft ? cfg.speed : -cfg.speed;
+                const reached = isLeft ? (yetiState.colFloat >= yetiState.targetCol) : (yetiState.colFloat <= yetiState.targetCol);
+                if (reached) {
+                    yetiState.colFloat = yetiState.targetCol;
+                    yetiState.phase = 'pausing';
+                }
+            } else if (yetiState.phase === 'pausing') {
+                if (--yetiState.pauseTimer <= 0) yetiState.phase = 'leaving';
+            } else {
+                yetiState.colFloat += isLeft ? -cfg.speed : cfg.speed;
+                const exited = isLeft ? (yetiState.colFloat < -spriteW - 1) : (yetiState.colFloat > cols + 1);
+                if (exited) {
+                    yetiState.active = false;
+                    yetiState.cooldownTimer = cfg.repeatCooldownMin + Math.floor(Math.random() * cfg.repeatCooldownRange);
+                    return;
+                }
+            }
+
+            const leftCol = Math.round(yetiState.colFloat);
+            const targetFootRow = getSnowSurfaceRowAt(leftCol + Math.floor(spriteW / 2));
+            yetiState.footRowFloat += (targetFootRow - yetiState.footRowFloat) * 0.15;
+
+            const bottomRow = Math.max(spriteH, Math.min(rows - 1, Math.round(yetiState.footRowFloat)));
+            const topRow = bottomRow - spriteH + 1;
+            const animDivisor = yetiState.phase === 'pausing' ? 16 : 9;
+            const frame = YETI_SPRITE_FRAMES[Math.floor(twinkleTime / animDivisor) % YETI_SPRITE_FRAMES.length];
+            const movingRight = (isLeft && yetiState.phase !== 'leaving') || (!isLeft && yetiState.phase === 'leaving');
+
+            drawSprite(frame, YETI_COLORS, leftCol, topRow, !movingRight);
+        }
+
+        /** Updates and renders continuous semi-transparent chimney smoke rising from the cabin. */
+        function updateAndDrawChimneySmoke() {
+            if (!smokeState.origin) return;
+            const cfg = SCENE_TUNING.smoke;
+
+            if (--smokeState.spawnTimer <= 0) {
+                smokeState.spawnTimer = cfg.spawnMinFrames + Math.floor(Math.random() * cfg.spawnRangeFrames);
+                smokeState.puffs.push({
+                    x: smokeState.origin.col + (Math.random() - 0.5) * 0.4,
+                    y: smokeState.origin.row,
+                    vx: (Math.random() - 0.5) * 0.018,
+                    vy: -(0.065 + Math.random() * 0.03),
+                    age: 0,
+                    maxAge: cfg.maxAgeMin + Math.floor(Math.random() * cfg.maxAgeRange),
+                    rgb: Math.random() < 0.55 ? '216, 180, 254' : '226, 232, 240',
+                    phase: Math.random() * Math.PI * 2
+                });
+            }
+
+            const smokePixels = new Map();
+            const addSmoke = (c, r, rgb, a) => {
+                if (c < 0 || c >= cols || r < 0 || r >= rows || a <= 0.02) return;
+                const key = r * cols + c;
+                const existing = smokePixels.get(key);
+                if (!existing || a > existing.a) smokePixels.set(key, { rgb, a });
+            };
+
+            for (let i = smokeState.puffs.length - 1; i >= 0; i--) {
+                const p = smokeState.puffs[i];
+                const breeze = Math.sin(ambientAirPhase + p.age * 0.045 + p.phase) * 0.028 + 0.014 * userConfig.windMultiplier;
+                p.x += p.vx + breeze;
+                p.y += p.vy;
+                p.age++;
+
+                const lifeRatio = p.age / p.maxAge;
+                if (lifeRatio >= 1 || p.y < -2) {
+                    smokeState.puffs.splice(i, 1);
+                    continue;
+                }
+
+                const baseAlpha = Math.min(1, p.age / 8) * Math.pow(1 - lifeRatio, 0.75) * 0.65;
+                const gc = Math.round(p.x);
+                const gr = Math.round(p.y);
+
+                addSmoke(gc, gr, p.rgb, baseAlpha);
+                if (lifeRatio > 0.25) {
+                    const sideDir = Math.sin(p.phase + p.age * 0.06) >= 0 ? 1 : -1;
+                    addSmoke(gc + sideDir, gr, p.rgb, baseAlpha * 0.75);
+                }
+                if (lifeRatio > 0.50) {
+                    addSmoke(gc, gr - 1, p.rgb, baseAlpha * 0.60);
+                }
+            }
+
+            for (const [key, val] of smokePixels.entries()) {
+                drawPixel(key % cols, Math.floor(key / cols), `rgba(${val.rgb}, ${val.a.toFixed(3)})`);
+            }
+        }
+
+
+        // =========================================================================
+        // SECTION 9: SNOW PHYSICS, ACCUMULATION & MOONLIGHT SPARKLE
+        // =========================================================================
+
+        /** Samples accumulated snow across the screen and returns fill ratio in [0, 1]. */
+        function getSnowFillRatio() {
+            if (!rows || !cols) return 0;
+            const stepC = Math.max(1, Math.floor(cols / 40));
+            let snowPixels = 0;
+            let sampledCols = 0;
+
+            for (let c = 0; c < cols; c += stepC) {
+                sampledCols++;
+                for (let r = 0; r < rows; r++) {
+                    if (snowMask[r]?.[c]) snowPixels++;
+                }
+            }
+            return snowPixels / Math.max(1, sampledCols * rows);
+        }
+
+        /** Measures the average ground snow surface row around a given column. */
+        function getSnowSurfaceRowAt(centerCol) {
+            const clamped = Math.max(2, Math.min(cols - 3, Math.round(centerCol)));
+            let totalRow = 0;
+            let count = 0;
+
+            for (let dc = -5; dc <= 5; dc++) {
+                const c = clamped + dc;
+                if (c < 0 || c >= cols) continue;
+                let r = rows - 1;
+                while (r > 4 && snowMask[r]?.[c]) r--;
+                totalRow += r;
+                count++;
+            }
+            return count > 0 ? Math.round(totalRow / count) : rows - 1;
+        }
+
+        /** Returns true if grid cell (r, c) acts as a solid landing surface for snow. */
+        function isSnowSurface(r, c, ignoreTree = false) {
+            if (r >= rows) return true;
+            if (r < 0 || c < 0 || c >= cols) return false;
+            if (snowMask[r][c]) return true;
+            return !ignoreTree && treeSurface[r][c] && (r - 1 < 0 || !snowMask[r - 1][c]);
+        }
+
+        /** Resets the entire scene once accumulated snow fills the top threshold row. */
+        function checkFullReset() {
+            const thresholdRow = SETTINGS.snowResetThresholdRow;
+            if (rows <= thresholdRow) return;
+
+            let filledCols = 0;
+            for (let c = 0; c < cols; c++) {
+                if (snowMask[thresholdRow][c]) filledCols++;
+            }
+
+            if (filledCols >= cols * SETTINGS.snowResetCoverageRatio) {
+                initScene();
+                flakes.forEach(f => {
+                    f.reset();
+                    f.y = Math.random() * canvas.height;
+                    f.fractionalY = f.y;
+                });
+            }
+        }
+
+        /** Settles a falling snowflake into snowMask with natural diagonal rolling on slopes. */
+        function settleSnowPixel(startR, startC, ignoreTree, colorHex) {
+            let sr = startR;
+            let sc = startC;
+            const snowColor = colorHex || randomChoice(SNOW_COLORS);
+
+            if (!ignoreTree && sr + 1 < rows && treeSurface[sr + 1][sc] && snowMask[sr][sc]) {
+                ignoreTree = true;
+            }
+
+            for (let step = 0; step < 30; step++) {
+                while (sr + 1 < rows && !isSnowSurface(sr + 1, sc, ignoreTree)) sr++;
+                if (sr < 0) return;
+
+                if (!ignoreTree && sr + 1 < rows && treeSurface[sr + 1][sc] && !snowMask[sr][sc]) break;
+
+                const canLeft = sc > 0 && !isSnowSurface(sr + 1, sc - 1, ignoreTree);
+                const canRight = sc < cols - 1 && !isSnowSurface(sr + 1, sc + 1, ignoreTree);
+
+                if (canLeft && canRight) {
+                    sc += Math.random() < 0.5 ? -1 : 1;
+                    sr++;
+                } else if (canLeft) {
+                    sc--;
+                    sr++;
+                } else if (canRight) {
+                    sc++;
+                    sr++;
+                } else {
+                    break;
+                }
+            }
+
+            if (sr >= 0 && sr < rows && sc >= 0 && sc < cols) {
+                snowMask[sr][sc] = snowColor;
+                checkFullReset();
+            }
+        }
+
+        /** Represents an individual falling pixel snowflake with organic wind flutter. */
+        class PixelFlake {
+            constructor() {
+                this.reset();
+                this.y = Math.random() * canvas.height;
+                this.fractionalY = this.y;
+            }
+
+            reset() {
+                this.col = Math.floor(Math.random() * cols);
+                this.x = this.col * pixelSize;
+                this.y = -pixelSize * (1 + Math.random() * 18);
+                this.fractionalY = this.y;
+                this.baseSpeed = 0.35 + Math.pow(Math.random(), 1.3) * 1.15;
+                this.buoyancy = 0.4 + Math.random() * 0.9;
+                this.vx = (Math.random() - 0.5) * 0.12;
+                this.targetVx = (Math.random() - 0.5) * 0.18;
+                this.flutterTimer = randomInt(15, 89);
+                this.columnAccumulator = (Math.random() - 0.5) * 0.5;
+                this.wakeShiftRemaining = 0;
+                this.lastStirredFlight = -1;
+                this.colorHex = randomChoice(SNOW_COLORS);
+                this.canMoonSparkle = Math.random() < SCENE_TUNING.moon.sparkleEligibility;
+                this.ignoreTree = Math.random() < 0.35;
+            }
+
+            update() {
+                if (--this.flutterTimer <= 0) {
+                    this.flutterTimer = randomInt(20, 109);
+                    if (Math.random() < 0.25) {
+                        this.targetVx = (Math.random() - 0.5) * 0.03;
+                    } else {
+                        const localEddy = Math.sin(ambientAirPhase + this.col * 0.07 + this.fractionalY * 0.015) * 0.06;
+                        this.targetVx = ((Math.random() - 0.5) * 0.24 + localEddy) * this.buoyancy;
+                    }
+                }
+
+                this.vx += (this.targetVx - this.vx) * 0.035;
+                const currentRow = Math.floor(this.y / pixelSize);
+
+                // Slipstream wake shift when Santa flies past
+                let santaVerticalStir = 0;
+                if (santaState.active && this.lastStirredFlight !== santaState.flightsThisCycle) {
+                    const santaCenterRow = santaState.baseRow + Math.round(Math.sin(santaState.colFloat * 0.12)) + 11;
+                    if (this.col >= santaState.colFloat - 6 && this.col <= santaState.colFloat + 68 && Math.abs(currentRow - santaCenterRow) <= 14) {
+                        this.wakeShiftRemaining = 5 + Math.random() * 5;
+                        this.lastStirredFlight = santaState.flightsThisCycle;
+                    }
+                }
+
+                if (this.wakeShiftRemaining > 0.05) {
+                    const stepShift = Math.min(0.32, this.wakeShiftRemaining * 0.08 + 0.04);
+                    this.columnAccumulator += stepShift;
+                    this.wakeShiftRemaining -= stepShift;
+                    santaVerticalStir = -0.18 * Math.min(1, this.wakeShiftRemaining / 4);
+                } else {
+                    this.wakeShiftRemaining = 0;
+                }
+
+                this.columnAccumulator += this.vx * userConfig.windMultiplier;
+
+                // Horizontal grid stepping & multi-screen border crossing
+                if (this.columnAccumulator >= 1.0) {
+                    this.columnAccumulator -= 1.0;
+                    if (this.col < cols - 1) {
+                        if (!isSnowSurface(currentRow, this.col + 1, this.ignoreTree)) this.col++;
+                    } else if (multiScreen.transferFlake(1, this)) {
+                        this.reset();
+                        return;
+                    } else if (!isSnowSurface(currentRow, 0, this.ignoreTree)) {
+                        this.col = 0;
+                    }
+                } else if (this.columnAccumulator <= -1.0) {
+                    this.columnAccumulator += 1.0;
+                    if (this.col > 0) {
+                        if (!isSnowSurface(currentRow, this.col - 1, this.ignoreTree)) this.col--;
+                    } else if (multiScreen.transferFlake(-1, this)) {
+                        this.reset();
+                        return;
+                    } else if (!isSnowSurface(currentRow, cols - 1, this.ignoreTree)) {
+                        this.col = cols - 1;
+                    }
+                }
+                this.x = this.col * pixelSize;
+
+                // Vertical descent with air-resistance glide lift
+                const prevRow = Math.floor(this.y / pixelSize);
+                const glideLift = Math.min(0.28, Math.abs(this.vx) * 0.85);
+                const microFlutter = 0.92 + Math.random() * 0.16;
+                const fallStep = Math.max(0.15, this.baseSpeed * (1 - glideLift) * microFlutter) * userConfig.fallSpeedMultiplier;
+
+                this.fractionalY += fallStep + santaVerticalStir;
+                this.y = Math.floor(this.fractionalY / pixelSize) * pixelSize;
+                const newRow = Math.floor(this.y / pixelSize);
+
+                const startCheck = Math.max(0, prevRow);
+                const endCheck = Math.min(rows - 1, newRow);
+                for (let r = startCheck; r <= endCheck; r++) {
+                    if (isSnowSurface(r + 1, this.col, this.ignoreTree)) {
+                        settleSnowPixel(r, this.col, this.ignoreTree, this.colorHex);
+                        this.reset();
+                        return;
+                    }
+                }
+
+                if (newRow >= rows - 1) {
+                    settleSnowPixel(rows - 1, this.col, this.ignoreTree, this.colorHex);
+                    this.reset();
+                }
+            }
+
+            draw() {
+                let drawColor = this.colorHex;
+                const moonCfg = SCENE_TUNING.moon;
+                const distFromMoon = Math.abs(this.col - (moonState.currentBaseCol + 7));
+                const gridRow = Math.floor(this.y / pixelSize);
+
+                if (this.canMoonSparkle && distFromMoon <= moonCfg.flakeBeamHalfWidth && gridRow > moonCfg.row + 13) {
+                    const wave = Math.sin(twinkleTime * moonCfg.flakeSparkleSpeed + this.col * 1.9 + this.fractionalY * 0.012);
+                    if (wave > 0.78) {
+                        drawColor = this.col % 2 === 0 ? '#eaf4fc' : '#fffce8';
+                    } else if (wave > 0.52) {
+                        drawColor = '#ffffff';
+                    }
+                }
+
+                ctx.fillStyle = drawColor;
+                ctx.fillRect(this.x, this.y, pixelSize, pixelSize);
+            }
+        }
+
+        /** Resizes the active falling snowflake pool to match targetCount. */
+        function updateFlakeCount(targetCount) {
+            const count = parseInt(targetCount, 10);
+            while (flakes.length < count) flakes.push(new PixelFlake());
+            while (flakes.length > count) flakes.pop();
+        }
+
+        /** Updates animated foreground details (lights, hearth flicker, snowman wink) & renders treeGrid. */
+        function drawGroundStructures() {
+            // 1. Twinkling Christmas tree lights
+            for (const b of twinklingBaubles) {
+                const wave = Math.sin(twinkleTime * b.speed + b.phase);
+                treeGrid[b.r][b.c] = wave > 0.72 ? b.glow : (wave > 0.28 ? b.bright : (wave < -0.55 ? b.dim : b.base));
+            }
+
+            // 2. Subtle cabin fireplace/candlelight window flicker
+            for (const wp of cabinWindowPixels) {
+                const t = twinkleTime * wp.speed + wp.phase;
+                const wave = Math.sin(t) * 0.55 + Math.sin(t * 2.1 + 1.3) * 0.30 + Math.cos(t * 3.7 + 0.7) * 0.15;
+                treeGrid[wp.r][wp.c] =
+                    wave > 0.52 ? '#ffec99' :
+                    wave > 0.18 ? '#ffe066' :
+                    wave < -0.50 ? '#e09619' :
+                    wave < -0.18 ? '#f2be35' : '#ffd84d';
+            }
+
+            // 3. Snowman periodic single-pixel eye wink
+            for (const sm of snowmen) {
+                if (--sm.timer <= 0) {
+                    sm.winking = !sm.winking;
+                    sm.winkSide = Math.random() < 0.7 ? 'right' : 'left';
+                    sm.timer = sm.winking ? randomInt(60, 85) : randomInt(420, 899);
+                }
+                const coal = SNOWMAN_COLORS.C;
+                const snow = SNOWMAN_COLORS.W;
+                treeGrid[sm.leftEye.r][sm.leftEye.c] = (sm.winking && sm.winkSide === 'left') ? snow : coal;
+                treeGrid[sm.rightEye.r][sm.rightEye.c] = (sm.winking && sm.winkSide === 'right') ? snow : coal;
+            }
+
+            // 4. Render all non-empty ground structure pixels
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    const color = treeGrid[r][c];
+                    if (color !== null) drawPixel(c, r, color);
+                }
+            }
+        }
+
+        /** Renders accumulated snow with subtle moonlight reflection sparkles beneath the moon. */
+        function drawAccumulatedSnow() {
+            const moonCfg = SCENE_TUNING.moon;
+            const moonCenterCol = moonState.currentBaseCol + 7;
+
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    const snowColor = snowMask[r][c];
+                    if (!snowColor || foregroundObjectMask[r][c]) continue;
+
+                    let finalColor = snowColor;
+                    const distFromMoon = Math.abs(c - moonCenterCol);
+
+                    if (distFromMoon <= moonCfg.beamHalfWidth && r > moonCfg.row + 12) {
+                        if (hash2D(r, c, 419.2, 593.1) < moonCfg.sparkleEligibility) {
+                            const isTopSurface = r === 0 || !snowMask[r - 1][c];
+                            const edgePenalty = distFromMoon > 6.5 ? (distFromMoon - 6.5) * 0.08 : 0;
+                            const rand1 = hash2D(r, c, 127.1, 311.7);
+                            const rand2 = hash2D(r, c, 269.5, 183.3);
+
+                            const speed = moonCfg.settledSparkleBaseSpeed + rand1 * moonCfg.settledSparkleSpeedRange;
+                            const phase = rand2 * Math.PI * 2;
+                            const wave = Math.sin(twinkleTime * speed + phase) * 0.6 + Math.cos(twinkleTime * (speed * 0.65) - phase * 1.4) * 0.4;
+                            const threshold = (isTopSurface ? 0.52 : 0.62) + edgePenalty;
+
+                            if (wave > threshold + 0.14) {
+                                finalColor = rand1 < 0.55 ? '#eaf4fc' : '#fffce8';
+                            } else if (wave > threshold) {
+                                finalColor = rand1 < 0.55 ? '#f3f9fe' : '#fffef5';
+                            } else if (isTopSurface && wave > 0.25) {
+                                finalColor = '#ffffff';
+                            }
+                        }
+                    }
+
+                    drawPixel(c, r, finalColor);
+                }
+            }
+        }
+
+
+        // =========================================================================
+        // SECTION 10: MAIN ANIMATION LOOP & UI CONTROLS
+        // =========================================================================
+
+        /** Handles viewport resizing by recalculating the pixel grid and rebuilding the scene. */
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            cols = Math.floor(canvas.width / pixelSize);
+            rows = Math.floor(canvas.height / pixelSize);
+            initScene();
+            updateFlakeCount(userConfig.flakeCount * multiScreen.getLocalScreenCount());
+            multiScreen.broadcastState();
+            multiScreen.updateStatusUI();
+        }
+
+        /** Main requestAnimationFrame loop rendering all layers from back to front. */
+        function animate() {
+            ambientAirPhase += 0.008;
+            auroraPhase += SCENE_TUNING.aurora.phaseStep;
+            twinkleTime += 1;
+
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Back-to-front layered rendering pipeline
+            drawAurora();
+            drawStars();
+            updateAndDrawShootingStar();
+            updateAndDrawMoon();
+            drawGroundStructures();
+            drawAccumulatedSnow();
+            updateAndDrawChimneySmoke();
+            updateAndDrawYeti();
+            updateAndDrawSantaAndPresents();
+
+            for (const flake of flakes) {
+                flake.update();
+                flake.draw();
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        /** Wires up all HUD sliders, buttons, fullscreen fallback, and inactivity auto-hide. */
+        function initUIControls() {
+            const uiOverlay = document.getElementById('ui-overlay');
+            const settingsPanel = document.getElementById('settings-panel');
+            let inactivityTimer;
+
+            const scheduleHideUI = () => {
+                clearTimeout(inactivityTimer);
+                inactivityTimer = setTimeout(() => {
+                    if (settingsPanel.classList.contains('hidden')) {
+                        uiOverlay.classList.remove('fade-in');
+                        uiOverlay.classList.add('fade-out');
+                    }
+                }, SETTINGS.uiHideDelayMs);
+            };
+
+            const showUI = () => {
+                uiOverlay.classList.remove('fade-out');
+                uiOverlay.classList.add('fade-in');
+                scheduleHideUI();
+            };
+
+            // Toggle settings panel
+            document.getElementById('settings-btn').addEventListener('click', (e) => {
+                e.stopPropagation();
+                settingsPanel.classList.toggle('hidden');
+            });
+            document.getElementById('close-settings').addEventListener('click', (e) => {
+                e.stopPropagation();
+                settingsPanel.classList.add('hidden');
+            });
+            settingsPanel.addEventListener('click', (e) => e.stopPropagation());
+
+            // Bind sliders
+            document.getElementById('speed-slider').addEventListener('input', (e) => {
+                userConfig.fallSpeedMultiplier = parseFloat(e.target.value);
+                document.getElementById('speed-val').innerText = `${userConfig.fallSpeedMultiplier.toFixed(1)}x`;
+            });
+
+            document.getElementById('flakes-slider').addEventListener('input', (e) => {
+                userConfig.flakeCount = parseInt(e.target.value, 10);
+                updateFlakeCount(userConfig.flakeCount * multiScreen.getLocalScreenCount());
+                document.getElementById('flakes-val').innerText =
+                    userConfig.flakeCount < 120 ? 'Low' : userConfig.flakeCount < 280 ? 'Medium' : 'High';
+            });
+
+            document.getElementById('wind-slider').addEventListener('input', (e) => {
+                userConfig.windMultiplier = parseFloat(e.target.value);
+                document.getElementById('wind-val').innerText =
+                    userConfig.windMultiplier === 0 ? 'None' :
+                    userConfig.windMultiplier < 1.0 ? 'Gentle' :
+                    userConfig.windMultiplier <= 1.5 ? 'Normal' : 'Breezy';
+            });
+
+            document.getElementById('screen-mode-slider').addEventListener('input', (e) => {
+                userConfig.forcedScreens = parseInt(e.target.value, 10);
+                document.getElementById('screen-mode-val').innerText =
+                    userConfig.forcedScreens === 0 ? 'Auto' : `${userConfig.forcedScreens} Screen${userConfig.forcedScreens > 1 ? 's' : ''}`;
+                initScene();
+                updateFlakeCount(userConfig.flakeCount * multiScreen.getLocalScreenCount());
+                multiScreen.broadcastState();
+                multiScreen.updateStatusUI();
+            });
+
+            document.getElementById('clear-snow-btn').addEventListener('click', initScene);
+
+            // Safe fullscreen toggle with clean fallback when blocked by iframe Permissions Policy
+            document.getElementById('fullscreen-btn').addEventListener('click', () => {
+                try {
+                    if (!document.fullscreenElement) {
+                        if (document.fullscreenEnabled && document.documentElement.requestFullscreen) {
+                            document.documentElement.requestFullscreen().catch(() => {
+                                settingsPanel.classList.add('hidden');
+                                uiOverlay.classList.replace('fade-in', 'fade-out');
+                            });
+                        } else {
+                            settingsPanel.classList.add('hidden');
+                            uiOverlay.classList.replace('fade-in', 'fade-out');
+                        }
+                    } else if (document.exitFullscreen) {
+                        document.exitFullscreen().catch(() => {});
+                    }
+                } catch (_) {
+                    settingsPanel.classList.add('hidden');
+                    uiOverlay.classList.replace('fade-in', 'fade-out');
+                }
+            });
+
+            // Show HUD on user activity
+            ['mousemove', 'mousedown', 'keydown', 'touchstart'].forEach(evt => {
+                window.addEventListener(evt, showUI);
+            });
+
+            scheduleHideUI();
+        }
+
+        // Application Bootstrap
+        multiScreen.init();
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        window.onload = function() {
+            initUIControls();
+            animate();
+        };
+    </script>
+</body>
+</html>

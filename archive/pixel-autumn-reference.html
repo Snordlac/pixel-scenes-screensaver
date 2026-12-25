@@ -1,0 +1,3507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Retro Pixel Autumn Screen Saver</title>
+    <!-- Tailwind CSS for sleek UI overlay -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts for retro/pixel feel -->
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+    <!-- FontAwesome icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #000000;
+            font-family: 'Inter', sans-serif;
+            user-select: none;
+        }
+        .pixel-font {
+            font-family: 'Press Start 2P', monospace;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            background-color: #000000;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+        }
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.75);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .fade-out {
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 1s ease-in-out;
+        }
+        .fade-out .animate-spin {
+            animation-play-state: paused !important;
+        }
+        .fade-in {
+            opacity: 1;
+            transition: opacity 0.5s ease-in-out;
+        }
+        /* Custom styles for retro range sliders */
+        input[type=range] {
+            accent-color: #f59e0b;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body class="relative text-white">
+
+    <!-- Canvas for Pixel Autumn Leaves & Accumulation -->
+    <canvas id="screenSaverCanvas"></canvas>
+
+    <!-- UI Overlay (Fades out after inactivity) -->
+    <div id="ui-overlay" class="absolute inset-0 z-10 flex flex-col justify-between p-6 pointer-events-none fade-in">
+        <!-- Top Bar -->
+        <div class="flex flex-wrap justify-between items-start gap-4 pointer-events-auto">
+            <div class="glass-panel px-6 py-3 rounded-2xl shadow-2xl flex items-center space-x-3">
+                <i class="fa-solid fa-leaf text-amber-400 text-xl animate-spin" style="animation-duration: 10s;"></i>
+                <div>
+                    <h1 class="pixel-font text-sm text-amber-300 tracking-wider">PIXEL AUTUMN</h1>
+                    <p class="text-xs text-slate-400 mt-1">Retro Pixel Autumn & Halloween Screen Saver</p>
+                </div>
+            </div>
+            
+            <div class="flex items-center space-x-3">
+                <button id="settings-btn" class="glass-panel px-4 py-3 rounded-xl hover:bg-slate-800 transition shadow-lg text-white flex items-center space-x-2 text-xs" title="Adjust Autumn Settings">
+                    <i class="fa-solid fa-sliders text-amber-400"></i>
+                    <span>Controls</span>
+                </button>
+                <button id="fullscreen-btn" class="glass-panel p-3 rounded-xl hover:bg-slate-800 transition shadow-lg text-white" title="Toggle Fullscreen">
+                    <i class="fa-solid fa-expand"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Settings Modal / Panel -->
+        <div id="settings-panel" class="absolute top-20 right-6 glass-panel p-5 rounded-2xl shadow-2xl w-80 max-h-[82vh] overflow-y-auto pointer-events-auto hidden transition-all duration-300">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="pixel-font text-xs text-amber-300 flex items-center space-x-2">
+                    <i class="fa-solid fa-gear"></i><span>Controls</span>
+                </h3>
+                <button id="close-settings" class="text-slate-400 hover:text-white transition text-sm">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="space-y-4 text-xs">
+                <!-- Falling Leaves Section -->
+                <div class="bg-slate-900/60 p-3.5 rounded-xl border border-white/5 space-y-3">
+                    <div class="text-[11px] font-semibold uppercase tracking-wider text-amber-300 flex items-center space-x-1.5 pb-1 border-b border-slate-700/60">
+                        <i class="fa-solid fa-leaf text-amber-400"></i>
+                        <span>Falling Leaves</span>
+                    </div>
+
+                    <!-- Fall Speed Control -->
+                    <div>
+                        <div class="flex justify-between mb-1 text-slate-300">
+                            <span>Fall Speed</span>
+                            <span id="speed-val" class="text-amber-400 font-mono">1.0x</span>
+                        </div>
+                        <input type="range" id="speed-slider" min="0.5" max="5.0" step="0.1" value="1.0" class="w-full">
+                    </div>
+
+                    <!-- Number of Leaves Control -->
+                    <div>
+                        <div class="flex justify-between mb-1 text-slate-300">
+                            <span>Leaf Density</span>
+                            <span id="leaves-val" class="text-amber-400 font-mono">Medium</span>
+                        </div>
+                        <input type="range" id="leaves-slider" min="50" max="550" step="25" value="300" class="w-full">
+                    </div>
+
+                    <!-- Sideways Motion Control -->
+                    <div>
+                        <div class="flex justify-between mb-1 text-slate-300">
+                            <span>Sideways Motion</span>
+                            <span id="wind-val" class="text-amber-400 font-mono">Normal</span>
+                        </div>
+                        <input type="range" id="wind-slider" min="0.0" max="2.0" step="0.1" value="1.0" class="w-full">
+                    </div>
+                </div>
+
+                <!-- Wind Section -->
+                <div class="bg-slate-900/60 p-3.5 rounded-xl border border-white/5 space-y-3">
+                    <div class="text-[11px] font-semibold uppercase tracking-wider text-teal-300 flex items-center space-x-1.5 pb-1 border-b border-slate-700/60">
+                        <i class="fa-solid fa-wind text-teal-400"></i>
+                        <span>Wind</span>
+                    </div>
+
+                    <!-- Wind Strength Control -->
+                    <div>
+                        <div class="flex justify-between mb-1 text-slate-300">
+                            <span>Wind Strength</span>
+                            <span id="wind-strength-val" class="text-teal-400 font-mono">None</span>
+                        </div>
+                        <input type="range" id="wind-strength-slider" min="0" max="4" step="1" value="0" class="w-full">
+                    </div>
+
+                    <!-- Wind Direction Control -->
+                    <div>
+                        <div class="flex justify-between mb-1 text-slate-300">
+                            <span>Wind Direction</span>
+                            <span id="wind-dir-val" class="text-teal-400 font-mono">None</span>
+                        </div>
+                        <input type="range" id="wind-dir-slider" min="-1" max="1" step="1" value="0" class="w-full">
+                    </div>
+                </div>
+
+                <!-- Rain Section -->
+                <div class="bg-slate-900/60 p-3.5 rounded-xl border border-white/5 space-y-3">
+                    <div class="text-[11px] font-semibold uppercase tracking-wider text-sky-300 flex items-center space-x-1.5 pb-1 border-b border-slate-700/60">
+                        <i class="fa-solid fa-cloud-rain text-sky-400"></i>
+                        <span>Rain</span>
+                    </div>
+
+                    <!-- Rain Fall Speed Control -->
+                    <div>
+                        <div class="flex justify-between mb-1 text-slate-300">
+                            <span>Rain Fall Speed</span>
+                            <span id="rain-speed-val" class="text-sky-400 font-mono">1.0x</span>
+                        </div>
+                        <input type="range" id="rain-speed-slider" min="0.2" max="1.8" step="0.1" value="1.0" class="w-full">
+                    </div>
+
+                    <!-- Rain Density Control -->
+                    <div>
+                        <div class="flex justify-between mb-1 text-slate-300">
+                            <span>Rain Density</span>
+                            <span id="rain-density-val" class="text-sky-400 font-mono">Medium</span>
+                        </div>
+                        <input type="range" id="rain-density-slider" min="0.0" max="2.0" step="0.1" value="1.0" class="w-full">
+                    </div>
+                </div>
+
+                <!-- Multi-Screen Layout Mode -->
+                <div class="pt-1">
+                    <div class="flex justify-between mb-1 text-slate-300">
+                        <span>Screens in Window</span>
+                        <span id="screen-mode-val" class="text-emerald-400 font-mono">Auto</span>
+                    </div>
+                    <input type="range" id="screen-mode-slider" min="0" max="4" step="1" value="0" class="w-full" title="0 = Auto-detect spanned screens, or force 1-4 screen zones">
+                </div>
+
+                <!-- Reset Accumulation Button -->
+                <button id="clear-leaves-btn" class="w-full bg-slate-800 hover:bg-slate-700 text-amber-300 py-2 rounded-xl transition font-medium border border-amber-500/30 shadow">
+                    <i class="fa-solid fa-rotate-right mr-1"></i> Clear Accumulated Leaves
+                </button>
+            </div>
+        </div>
+
+        <!-- Center Prompt -->
+        <div id="welcome-prompt" class="self-center text-center glass-panel px-6 py-3 rounded-2xl pointer-events-auto shadow-2xl">
+            <p class="text-xs font-medium text-slate-300">✨ Move your mouse or press any key to view leaf controls.</p>
+        </div>
+
+        <!-- Bottom Footer -->
+        <div class="self-center glass-panel px-6 py-2 rounded-full pointer-events-auto text-xs text-slate-400 flex items-center space-x-4 shadow-lg">
+            <span><i class="fa-solid fa-desktop text-emerald-400 mr-1"></i> Windows 11 Multi-Screen Ready</span>
+            <span>•</span>
+            <span id="multiscreen-status" class="text-amber-300">1 Screen Active</span>
+        </div>
+    </div>
+
+    <!-- Screen Saver Logic -->
+    <script>
+        // =========================================================================
+        // 1. CORE CONFIGURATION, CANVAS & GRID HELPERS
+        // =========================================================================
+        const canvas = document.getElementById('screenSaverCanvas');
+        const ctx = canvas.getContext('2d', { alpha: false });
+
+        // Off-screen canvas cache for static trees, haunted house, landed pumpkins & settled leaves
+        const sceneCacheCanvas = document.createElement('canvas');
+        const sceneCacheCtx = sceneCacheCanvas.getContext('2d');
+
+        const pixelSize = 8; // Size of each pixel block
+        let cols = 0;
+        let rows = 0;
+        let twinkleTime = 0;
+        let ambientAirPhase = Math.random() * 1000;
+        let cachedLeafFillRatio = 0;
+        let totalLeafPixels = 0;
+        let groundPileRow = new Int16Array(0); // O(1) lookup for ground leaf surface row per column
+
+        // Shared 2D spatial grids
+        let leafMask = [];             // 2D color grid [r][c] (null or hex string) for accumulated autumn leaves
+        let treeGrid = [];             // 2D color grid [r][c] for pixel autumn trees, haunted house & pumpkins
+        let treeSurface = [];          // 2D boolean grid [r][c] for branch/roof ledges that catch a light leaf dusting
+        let foregroundObjectMask = []; // 2D boolean grid [r][c] for object pixels that stay visible above their leafy base
+        let occupiedGroundIntervals = [];
+
+        // User-configurable settings
+        const config = {
+            fallSpeedMultiplier: 1.0,
+            leafCount: 300,
+            windMultiplier: 1.0,
+            windStrength: 0,    // 0 = None, 1 = Low, 2 = Medium, 3 = High, 4 = HURRICAIN
+            windDirection: 0,   // -1 = Left (West), 0 = None, 1 = Right (East)
+            rainSpeedMultiplier: 1.0,
+            rainDensityMultiplier: 1.0,
+            forcedScreens: 0    // 0 = Auto-detect spanned screens
+        };
+
+        // Shared horizontal wind speed lookup table indexed by config.windStrength (0..4)
+        const WIND_STRENGTH_SPEEDS = [0, 0.18, 0.45, 0.95, 2.15];
+
+        // Bake a 2D ASCII pixel sprite into an off-screen canvas for single-call drawImage() rendering
+        function bakeSpriteCanvas(spriteRows, colorMap, flipHorizontal = false) {
+            const h = spriteRows.length;
+            const w = spriteRows[0].length;
+            const offCanvas = document.createElement('canvas');
+            offCanvas.width = w * pixelSize;
+            offCanvas.height = h * pixelSize;
+            const offCtx = offCanvas.getContext('2d');
+
+            for (let r = 0; r < h; r++) {
+                const rowStr = spriteRows[r];
+                for (let c = 0; c < w; c++) {
+                    const srcCol = flipHorizontal ? (w - 1 - c) : c;
+                    const ch = rowStr[srcCol];
+                    if (ch !== '.' && colorMap[ch]) {
+                        offCtx.fillStyle = colorMap[ch];
+                        offCtx.fillRect(c * pixelSize, r * pixelSize, pixelSize, pixelSize);
+                    }
+                }
+            }
+            return offCanvas;
+        }
+
+        function createEmpty2DGrid(defaultVal = null) {
+            const arr = new Array(rows);
+            for (let r = 0; r < rows; r++) {
+                arr[r] = new Array(cols).fill(defaultVal);
+            }
+            return arr;
+        }
+
+        function initLeafGrid() {
+            leafMask = createEmpty2DGrid(null);
+            totalLeafPixels = 0;
+            groundPileRow = new Int16Array(cols);
+            groundPileRow.fill(Math.max(0, rows - 1));
+        }
+
+        // Set or clear a settled leaf pixel while keeping totalLeafPixels, groundPileRow & sceneCacheCanvas in sync in O(1)
+        function setLeafMaskCell(r, c, colorHex) {
+            if (r < 0 || r >= rows || c < 0 || c >= cols) return;
+            const prev = leafMask[r][c];
+            if (prev === colorHex) return;
+
+            if (prev === null && colorHex !== null) {
+                totalLeafPixels++;
+            } else if (prev !== null && colorHex === null) {
+                totalLeafPixels = Math.max(0, totalLeafPixels - 1);
+            }
+
+            leafMask[r][c] = colorHex;
+
+            if (colorHex !== null) {
+                while (groundPileRow[c] > 4 && leafMask[groundPileRow[c]][c] !== null) {
+                    groundPileRow[c]--;
+                }
+            } else if (r > groundPileRow[c]) {
+                let gr = rows - 1;
+                while (gr > 4 && leafMask[gr][c] !== null) {
+                    gr--;
+                }
+                groundPileRow[c] = gr;
+            }
+
+            updateSceneCacheCell(r, c);
+        }
+
+        // Update a single grid cell on the off-screen scene cache canvas
+        function updateSceneCacheCell(r, c) {
+            if (r < 0 || r >= rows || c < 0 || c >= cols) return;
+            const color = (leafMask[r] && leafMask[r][c] !== null && !(foregroundObjectMask[r] && foregroundObjectMask[r][c]))
+                ? leafMask[r][c]
+                : (treeGrid[r] ? treeGrid[r][c] : null);
+            if (color !== null) {
+                sceneCacheCtx.fillStyle = color;
+                sceneCacheCtx.fillRect(c * pixelSize, r * pixelSize, pixelSize, pixelSize);
+            } else {
+                sceneCacheCtx.clearRect(c * pixelSize, r * pixelSize, pixelSize, pixelSize);
+            }
+        }
+
+        // Rebuild the entire off-screen scene cache canvas (called only on scene init/reset)
+        function rebuildSceneCache() {
+            if (!sceneCacheCanvas.width || !sceneCacheCanvas.height) return;
+            sceneCacheCtx.clearRect(0, 0, sceneCacheCanvas.width, sceneCacheCanvas.height);
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    const color = (leafMask[r] && leafMask[r][c] !== null && !(foregroundObjectMask[r] && foregroundObjectMask[r][c]))
+                        ? leafMask[r][c]
+                        : (treeGrid[r] ? treeGrid[r][c] : null);
+                    if (color !== null) {
+                        sceneCacheCtx.fillStyle = color;
+                        sceneCacheCtx.fillRect(c * pixelSize, r * pixelSize, pixelSize, pixelSize);
+                    }
+                }
+            }
+        }
+
+        // O(1) computation of what fraction of the screen is filled with accumulated autumn leaves
+        function updateLeafFillRatio() {
+            if (!rows || !cols) {
+                cachedLeafFillRatio = 0;
+                return;
+            }
+            cachedLeafFillRatio = totalLeafPixels / (rows * cols);
+        }
+
+        function getLeafFillRatio() {
+            return cachedLeafFillRatio;
+        }
+
+        // Measure the ground leaf surface row around a given column using the O(1) groundPileRow heightmap
+        function getLeafSurfaceRowAt(centerCol) {
+            if (!cols) return rows - 1;
+            const clampedCenter = Math.max(2, Math.min(cols - 3, Math.round(centerCol)));
+            let totalRow = 0;
+            let count = 0;
+            for (let dc = -5; dc <= 5; dc++) {
+                const c = clampedCenter + dc;
+                if (c >= 0 && c < cols) {
+                    totalRow += groundPileRow[c];
+                    count++;
+                }
+            }
+            return count > 0 ? Math.round(totalRow / count) : (rows - 1);
+        }
+
+        // Find the highest (smallest row index) tree, haunted house, or landed pumpkin pixel within a column span
+        function getHighestObjectRowInSpan(minCol, maxCol) {
+            let highestRow = Infinity;
+            const startC = Math.max(0, minCol);
+            const endC = Math.min(cols - 1, maxCol);
+            for (let c = startC; c <= endC; c++) {
+                for (let r = 0; r < rows; r++) {
+                    if (treeGrid[r] && treeGrid[r][c] !== null) {
+                        if (r < highestRow) highestRow = r;
+                        break;
+                    }
+                }
+            }
+            return highestRow;
+        }
+
+        // Measure the ambient ground leaf line row across open columns between trees and structures
+        function getAmbientLeafLineRow() {
+            let totalRow = 0;
+            let openSamples = 0;
+            for (let c = 2; c < cols - 2; c += 2) {
+                const isStructureCol = occupiedGroundIntervals.some(interval => c >= interval.start && c <= interval.end);
+                if (isStructureCol) continue;
+                totalRow += groundPileRow[c];
+                openSamples++;
+            }
+            if (openSamples === 0) {
+                return rows - 1 - Math.floor(getLeafFillRatio() * rows);
+            }
+            return Math.round(totalRow / openSamples);
+        }
+
+        // =========================================================================
+        // 2. MULTI-SCREEN MANAGER (Spanned Desktop & Separate Monitor Windows)
+        // =========================================================================
+        const multiScreen = {
+            instanceId: Math.random().toString(36).substring(2, 10),
+            channel: typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('pixel_autumn_multiscreen_v1') : null,
+            peers: new Map(),
+            spannedScreens: 1,
+
+            getLocalScreenCount() {
+                if (config.forcedScreens > 0) return config.forcedScreens;
+                const singleScreenW = Math.max(800, (window.screen && window.screen.width) ? window.screen.width : 1920);
+                return Math.max(1, Math.round(window.innerWidth / singleScreenW));
+            },
+
+            broadcastState() {
+                if (!this.channel) return;
+                this.channel.postMessage({
+                    type: 'heartbeat',
+                    id: this.instanceId,
+                    screenX: window.screenX !== undefined ? window.screenX : (window.screenLeft || 0),
+                    cols: cols || 200,
+                    spannedScreens: this.getLocalScreenCount(),
+                    timestamp: Date.now()
+                });
+            },
+
+            getSortedWindows() {
+                const now = Date.now();
+                for (const [id, peer] of this.peers.entries()) {
+                    if (now - peer.timestamp > 3500) {
+                        this.peers.delete(id);
+                    }
+                }
+                const all = [
+                    {
+                        id: this.instanceId,
+                        screenX: window.screenX !== undefined ? window.screenX : (window.screenLeft || 0),
+                        cols: cols || 200,
+                        spannedScreens: this.getLocalScreenCount()
+                    },
+                    ...Array.from(this.peers.values())
+                ];
+                all.sort((a, b) => (a.screenX - b.screenX) || a.id.localeCompare(b.id));
+                return all;
+            },
+
+            updateStatusUI() {
+                const windows = this.getSortedWindows();
+                const totalScreens = windows.reduce((sum, w) => sum + (w.spannedScreens || 1), 0);
+                const statusEl = document.getElementById('multiscreen-status');
+                if (statusEl) {
+                    statusEl.innerText = totalScreens > 1
+                        ? `${totalScreens} Screens Linked`
+                        : `1 Screen Active`;
+                }
+            },
+
+            transferLeaf(direction, leaf) {
+                const windows = this.getSortedWindows();
+                if (windows.length <= 1 || !this.channel) return false;
+
+                const myIdx = windows.findIndex(w => w.id === this.instanceId);
+                if (myIdx === -1) return false;
+
+                const targetIdx = (myIdx + direction + windows.length) % windows.length;
+                const targetWin = windows[targetIdx];
+                if (!targetWin || targetWin.id === this.instanceId) return false;
+
+                this.channel.postMessage({
+                    type: 'leaf-transfer',
+                    targetId: targetWin.id,
+                    enterSide: direction > 0 ? 'left' : 'right',
+                    yRatio: leaf.y / Math.max(1, canvas.height),
+                    baseSpeed: leaf.baseSpeed,
+                    vx: leaf.vx,
+                    targetVx: leaf.targetVx,
+                    flutterTimer: leaf.flutterTimer,
+                    buoyancy: leaf.buoyancy,
+                    colorIdx: leaf.colorIdx,
+                    colorHex: leaf.colorHex,
+                    ignoreTree: leaf.ignoreTree
+                });
+                return true;
+            }
+        };
+
+        if (multiScreen.channel) {
+            multiScreen.channel.onmessage = (e) => {
+                const data = e.data;
+                if (!data) return;
+                if (data.type === 'heartbeat' && data.id !== multiScreen.instanceId) {
+                    multiScreen.peers.set(data.id, data);
+                    multiScreen.updateStatusUI();
+                } else if (data.type === 'leaf-transfer' && data.targetId === multiScreen.instanceId) {
+                    if (leaves.length > 0) {
+                        const f = leaves[Math.floor(Math.random() * leaves.length)];
+                        f.col = data.enterSide === 'left' ? 0 : Math.max(0, cols - 1);
+                        f.x = f.col * pixelSize;
+                        f.fractionalY = Math.min(canvas.height - pixelSize * 2, Math.max(0, data.yRatio * canvas.height));
+                        f.y = Math.floor(f.fractionalY / pixelSize) * pixelSize;
+                        f.baseSpeed = data.baseSpeed;
+                        f.vx = data.vx || 0;
+                        f.targetVx = data.targetVx || 0;
+                        f.flutterTimer = data.flutterTimer || 20;
+                        f.buoyancy = data.buoyancy || 0.5;
+                        f.colorIdx = typeof data.colorIdx === 'number' ? data.colorIdx : Math.floor(Math.random() * AUTUMN_LEAF_COLORS.length);
+                        f.colorHex = AUTUMN_LEAF_COLORS[f.colorIdx];
+                        f.ignoreTree = data.ignoreTree;
+                        f.columnAccumulator = 0;
+                    }
+                }
+            };
+            setInterval(() => {
+                multiScreen.broadcastState();
+                multiScreen.updateStatusUI();
+            }, 1000);
+        }
+
+        // =========================================================================
+        // 3. SKY — TWINKLING STARS & MOVING MOON
+        // =========================================================================
+        const MOON_SPRITE = [
+            ".....KKKKK.....",
+            "...KKLDDLLKK...",
+            "..KLMMMMLWWWK..",
+            ".KLMMLWWWWWWWK.",
+            ".KLLLLWWLWWWWK.",
+            "KLLLLLWLMLWLMWK",
+            "KLMMLWWWLWWLMWK",
+            "KMDDMWWWWWWLMWK",
+            "KMDDMWWWWWWWWWK",
+            "KLMMLWWLLLWWWK.",
+            ".KLLLLWLMMLWWK.",
+            ".KLDDLLWMMLWWK.",
+            "..KMMDLLLLWWK..",
+            "...KKMDLLLKK...",
+            ".....KKKKK....."
+        ];
+
+        const MOON_COLORS = {
+            'K': '#000000', // Black outline
+            'W': '#f5f5f5', // Bright lunar highlight
+            'L': '#d4d4d4', // Light grey surface
+            'M': '#9e9e9e', // Medium grey crater rim
+            'D': '#7a7a7a'  // Dark grey crater floor
+        };
+
+        const MOON_CANVAS = bakeSpriteCanvas(MOON_SPRITE, MOON_COLORS);
+
+        let stars = []; // Array of {c, r, phase, speed} for 5-pixel cross stars (max 5 per screen)
+        let moonColFloat = 6;
+        const moonRow = 4;
+        const moonSpeed = 0.004;
+
+        // Generate 3 to 5 cross stars per individual screen (maximum of 5 per screen)
+        function generateStars() {
+            stars = [];
+            const numScreens = multiScreen.getLocalScreenCount();
+            const screenCols = cols / numScreens;
+            const maxStarsPerScreen = 5;
+            const maxSkyRow = Math.max(8, Math.floor(rows * 0.35));
+
+            for (let s = 0; s < numScreens; s++) {
+                const startCol = Math.floor(s * screenCols);
+                const endCol = Math.floor((s + 1) * screenCols);
+                const spanCols = endCol - startCol;
+                if (spanCols < 10) continue;
+
+                const starCount = Math.min(maxStarsPerScreen, 3 + Math.floor(Math.random() * 3));
+                const screenStars = [];
+                let attempts = 0;
+
+                while (screenStars.length < starCount && attempts < 200) {
+                    attempts++;
+                    const c = startCol + 4 + Math.floor(Math.random() * Math.max(1, spanCols - 8));
+                    const r = 3 + Math.floor(Math.random() * Math.max(1, maxSkyRow - 4));
+
+                    const tooClose = stars.some(st => Math.abs(st.c - c) < 6 && Math.abs(st.r - r) < 5);
+                    if (!tooClose) {
+                        const starObj = {
+                            c,
+                            r,
+                            phase: Math.random() * Math.PI * 2,
+                            speed: 0.015 + Math.random() * 0.018
+                        };
+                        screenStars.push(starObj);
+                        stars.push(starObj);
+                    }
+                }
+            }
+        }
+
+        // Draw 5-pixel white cross stars in the sky with a gentle twinkle
+        function drawStars() {
+            for (const st of stars) {
+                const wave = Math.sin(twinkleTime * st.speed + st.phase);
+                let centerColor = '#e2e8f0';
+                let armColor = '#cbd5e1';
+
+                if (wave > 0.62) {
+                    centerColor = '#ffffff';
+                    armColor = '#ffffff';
+                } else if (wave > 0.30) {
+                    centerColor = '#ffffff';
+                    armColor = '#e2e8f0';
+                } else if (wave < -0.60) {
+                    centerColor = '#cbd5e1';
+                    armColor = '#64748b';
+                }
+
+                ctx.fillStyle = armColor;
+                const arms = [
+                    { c: st.c - 1, r: st.r },
+                    { c: st.c + 1, r: st.r },
+                    { c: st.c, r: st.r - 1 },
+                    { c: st.c, r: st.r + 1 }
+                ];
+                for (const pt of arms) {
+                    if (pt.c >= 0 && pt.c < cols && pt.r >= 0 && pt.r < rows) {
+                        ctx.fillRect(pt.c * pixelSize, pt.r * pixelSize, pixelSize, pixelSize);
+                    }
+                }
+
+                if (st.c >= 0 && st.c < cols && st.r >= 0 && st.r < rows) {
+                    ctx.fillStyle = centerColor;
+                    ctx.fillRect(st.c * pixelSize, st.r * pixelSize, pixelSize, pixelSize);
+                }
+            }
+        }
+
+        // Draw and slowly move the 15x15 pixel art moon across all connected/spanned screens
+        function updateAndDrawMoon() {
+            const windows = multiScreen.getSortedWindows();
+            let baseCol;
+
+            if (windows.length > 1) {
+                let totalCols = 0;
+                let myColOffset = 0;
+                for (const w of windows) {
+                    if (w.id === multiScreen.instanceId) {
+                        myColOffset = totalCols;
+                    }
+                    totalCols += w.cols;
+                }
+                const totalTravel = totalCols + 18;
+                const globalMoonCol = ((Date.now() * 0.00024) % totalTravel) - 16;
+                baseCol = Math.floor(globalMoonCol - myColOffset);
+            } else {
+                moonColFloat += moonSpeed;
+                if (moonColFloat > cols + 2) {
+                    moonColFloat = -16;
+                }
+                baseCol = Math.floor(moonColFloat);
+            }
+
+            ctx.drawImage(MOON_CANVAS, baseCol * pixelSize, moonRow * pixelSize);
+        }
+
+        // =========================================================================
+        // 4. WEATHER — CLOUDS, SHEET LIGHTNING, RAIN & SPLASHES
+        // =========================================================================
+        // H = Top highlight, L = Upper-mid grey, M = Main storm grey, D = Darker fold, S = Deep underside shadow
+        const CLOUD_SPRITES = [
+            [
+                // Variant 0: Medium classic cumulus cloud
+                ".........HHHHHH............",
+                ".......HHLLLLLLHH..........",
+                ".....HHLLLLLLLLLLH.........",
+                "...HHLLLLLMMMMMLLLH..HHH...",
+                "..HLLLLLMMMMMMMMMLLHHLLLH..",
+                ".HLLLLMMMMMMMMMMMMMLLLLLLH.",
+                "HLLLMMMMMMMDDDMMMMMMMMMMLLH",
+                "HLLMMMMMMDDDDDDDMMMMMMMDDLH",
+                ".HDDMMMDDDDDDDDDDDMMMDDDDSS",
+                "..SDDDDDSSSSSSSSDDDDDDDSSSS",
+                "...SSSSS........SSSSSSSSS.."
+            ],
+            [
+                // Variant 1: Compact puffy cloud
+                ".......HHHHHH.........",
+                ".....HHLLLLLLHH.......",
+                "...HHLLLLLLLLLLHH.....",
+                "..HLLLLLMMMMMLLLLHH...",
+                ".HLLLLMMMMMMMMMLLLLH..",
+                "HLLLMMMMMDDDMMMMMLLLH.",
+                "HLLMMMMDDDDDDDMMMMDDLH",
+                ".HDDMMDDDDDDDDDMMMDDSS",
+                "..SDDDDSSSSSSDDDDDSSSS",
+                "...SSSS......SSSSSSS.."
+            ],
+            [
+                // Variant 2: Wide multi-puff storm cloud
+                ".............HHHHHH................",
+                "...........HHLLLLLLHH..............",
+                "....HHHH..HLLLLLLLLLLH.............",
+                "..HHLLLLHHLLLLMMMMMLLLH...HHHH.....",
+                ".HLLLLLLLLLLMMMMMMMMMLLHHHLLLLHH...",
+                "HLLLLMMMMMLLLMMMMMMMMMMMLLLLLLLLH..",
+                "HLLMMMMMMMMMMMMMMMMMMMMMMMDDDDMLLH.",
+                ".HDDMMMMDDDDMMMMMDDDDDMMMDDDDDDDLLH",
+                "..SDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDSS",
+                "...SSSSSSDDDDDSSSSSSSSSDDDDDDDSSSSS",
+                ".........SSSSS.........SSSSSSSSS..."
+            ]
+        ];
+
+        const CLOUD_COLORS = {
+            'H': '#788799', // Muted slate-grey top rim highlight
+            'L': '#5a697a', // Medium-light storm grey
+            'M': '#435060', // Medium-dark grey body
+            'D': '#2f3946', // Dark grey lower creases
+            'S': '#1c232b'  // Deep charcoal-slate underside shadow
+        };
+
+        const CLOUD_FLASH_MID_COLORS = { ...CLOUD_COLORS, 'M': '#4e5d6f', 'D': '#64748b', 'S': '#94a3b8' };
+        const CLOUD_FLASH_PEAK_COLORS = { ...CLOUD_COLORS, 'M': '#5b6b7f', 'D': '#94a3b8', 'S': '#cbd5e1' };
+
+        // Pre-baked cloud sprite canvases [variantIdx][0 = normal, 1 = mid lightning, 2 = peak lightning]
+        const BAKED_CLOUD_CANVASES = CLOUD_SPRITES.map(sprite => [
+            bakeSpriteCanvas(sprite, CLOUD_COLORS),
+            bakeSpriteCanvas(sprite, CLOUD_FLASH_MID_COLORS),
+            bakeSpriteCanvas(sprite, CLOUD_FLASH_PEAK_COLORS)
+        ]);
+
+        let activeClouds = [];
+        let raindrops = [];
+        let rainSplashes = [];
+        let cloudSpawnTimer = 400;
+
+        function resetClouds() {
+            activeClouds = [];
+            raindrops = [];
+            rainSplashes = [];
+            cloudSpawnTimer = 380 + Math.floor(Math.random() * 600);
+        }
+
+        function spawnCloud() {
+            // Limit to at most 1 occasional cloud on screen per monitor zone at a time
+            const maxClouds = Math.max(1, multiScreen.getLocalScreenCount());
+            if (activeClouds.length >= maxClouds || cols < 30 || rows < 25) return;
+
+            const variantIdx = Math.floor(Math.random() * CLOUD_SPRITES.length);
+            const sprite = CLOUD_SPRITES[variantIdx];
+            const width = sprite[0].length;
+            const height = sprite.length;
+
+            const minRow = 3;
+            const maxRow = Math.max(5, Math.min(14, Math.floor(rows * 0.18)));
+            const row = minRow + Math.floor(Math.random() * (maxRow - minRow + 1));
+
+            const movingRight = config.windDirection > 0;
+            const tooClose = activeClouds.some(cl => movingRight ? (cl.colFloat < 18) : (cl.colFloat > cols - width - 18));
+            if (tooClose) return;
+
+            const hasRain = Math.random() < 0.58; // Randomly some clouds rain, others pass dry
+            const hasLightning = hasRain && Math.random() < 0.7; // 70% of raining clouds feature sheet lightning
+            activeClouds.push({
+                variantIdx,
+                sprite,
+                width,
+                height,
+                colFloat: movingRight ? (-width - 2) : (cols + 2),
+                row,
+                speed: 0.08 + Math.random() * 0.06,
+                hasRain,
+                hasLightning,
+                lightningTimer: hasLightning ? (110 + Math.floor(Math.random() * 220)) : 0,
+                lightningFrame: 0,
+                lightningDoublePulse: false,
+                boltActive: false,
+                boltOffsetCol: Math.floor(width / 2),
+                boltFlip: 1,
+                tempRainTimer: 0
+            });
+        }
+
+        // Trigger a lightning flash on a cloud, optionally forcing the small yellow lightning bolt and brief rain
+        function triggerCloudLightning(cl, forceBolt = false, triggerBriefRain = false) {
+            cl.lightningFrame = forceBolt ? 6 : 3;
+            cl.boltActive = forceBolt ? true : (Math.random() < 0.20);
+            if (cl.boltActive) {
+                const margin = Math.min(5, Math.floor(cl.width * 0.25));
+                cl.boltOffsetCol = margin + Math.floor(Math.random() * Math.max(1, cl.width - margin * 2));
+                cl.boltFlip = Math.random() < 0.5 ? -1 : 1;
+                if (cl.lightningFrame < 5) cl.lightningFrame = 5;
+            }
+            if (triggerBriefRain && !cl.hasRain) {
+                cl.tempRainTimer = Math.max(cl.tempRainTimer || 0, 110);
+            }
+        }
+
+        function updateAndDrawCloudsAndRain() {
+            cloudSpawnTimer--;
+            if (cloudSpawnTimer <= 0) {
+                spawnCloud();
+                cloudSpawnTimer = 1045 + Math.floor(Math.random() * 1340);
+            }
+
+            const cloudDir = config.windDirection !== 0 ? config.windDirection : -1;
+            const windSpeedBoost = (config.windDirection !== 0 && config.windStrength > 0)
+                ? (WIND_STRENGTH_SPEEDS[config.windStrength] || 0) * 0.5
+                : 0;
+
+            // 1. Update clouds, underside sheet lightning & raindrop spawning
+            for (let i = activeClouds.length - 1; i >= 0; i--) {
+                const cl = activeClouds[i];
+                const baseCloudSpeed = cl.speed * (0.75 + config.windMultiplier * 0.25);
+                cl.colFloat += cloudDir * (baseCloudSpeed + windSpeedBoost);
+                const leftCol = Math.round(cl.colFloat);
+
+                if ((cloudDir < 0 && leftCol + cl.width < -4) || (cloudDir > 0 && leftCol > cols + 4)) {
+                    activeClouds.splice(i, 1);
+                    continue;
+                }
+
+                if (cl.lightningFrame > 0) {
+                    cl.lightningFrame--;
+                    if (cl.lightningFrame === 0) {
+                        cl.boltActive = false;
+                    }
+                } else if (cl.hasLightning) {
+                    cl.lightningTimer--;
+                    if (cl.lightningTimer <= 0) {
+                        triggerCloudLightning(cl, false, false);
+                        if (!cl.lightningDoublePulse && Math.random() < 0.5) {
+                            cl.lightningDoublePulse = true;
+                            cl.lightningTimer = 3 + Math.floor(Math.random() * 4);
+                        } else {
+                            cl.lightningDoublePulse = false;
+                            cl.lightningTimer = 150 + Math.floor(Math.random() * 280);
+                        }
+                    }
+                }
+
+                if (cl.tempRainTimer > 0) {
+                    cl.tempRainTimer--;
+                }
+
+                const isRainingNow = cl.hasRain || cl.tempRainTimer > 0;
+                const rainChance = cl.hasRain
+                    ? (0.1125 * config.rainDensityMultiplier)
+                    : (0.16 * Math.max(0.5, config.rainDensityMultiplier));
+
+                if (isRainingNow && Math.random() < rainChance) {
+                    const rainMargin = 3;
+                    const dropCol = leftCol + rainMargin + Math.floor(Math.random() * Math.max(1, cl.width - rainMargin * 2));
+                    const dropStartRow = cl.row + cl.height - 2;
+                    if (dropCol >= -4 && dropCol < cols + 4 && dropStartRow >= 0 && dropStartRow < rows) {
+                        raindrops.push({
+                            col: dropCol,
+                            colFloat: dropCol,
+                            rowFloat: dropStartRow,
+                            length: Math.random() < 0.45 ? 3 : 2,
+                            baseSpeed: (0.65 + Math.random() * 0.25) * 1.19,
+                            topColor: '#64748b',
+                            midColor: '#7c8ea3',
+                            bottomColor: '#94a3b8'
+                        });
+                    }
+                }
+            }
+
+            const rainWindShift = (config.windStrength > 0 && config.windDirection !== 0)
+                ? config.windDirection * (WIND_STRENGTH_SPEEDS[config.windStrength] || 0) * 0.5
+                : 0;
+
+            // 2. Update and draw 1x2 and 1x3 pixel raindrops
+            for (let i = raindrops.length - 1; i >= 0; i--) {
+                const d = raindrops[i];
+                d.rowFloat += d.baseSpeed * config.rainSpeedMultiplier;
+                d.colFloat = (d.colFloat !== undefined ? d.colFloat : d.col) + rainWindShift;
+                d.col = Math.round(d.colFloat);
+
+                const rTop = Math.floor(d.rowFloat);
+                const len = d.length || 2;
+                const rBottom = rTop + len - 1;
+
+                if (d.col < -10 || d.col >= cols + 10) {
+                    raindrops.splice(i, 1);
+                    continue;
+                }
+
+                if (
+                    rBottom >= rows - 1 ||
+                    (rBottom >= 0 && d.col >= 0 && d.col < cols && leafMask[rBottom] && leafMask[rBottom][d.col] !== null) ||
+                    (rBottom >= 0 && d.col >= 0 && d.col < cols && treeGrid[rBottom] && treeGrid[rBottom][d.col] !== null)
+                ) {
+                    if (d.col >= 1 && d.col < cols - 1 && rBottom >= 1 && rBottom < rows) {
+                        rainSplashes.push({
+                            col: d.col,
+                            row: rBottom,
+                            age: 0,
+                            maxAge: 6
+                        });
+                    }
+                    raindrops.splice(i, 1);
+                    continue;
+                }
+
+                if (d.col >= 0 && d.col < cols) {
+                    if (rTop >= 0 && rTop < rows) {
+                        ctx.fillStyle = d.topColor;
+                        ctx.fillRect(d.col * pixelSize, rTop * pixelSize, pixelSize, pixelSize);
+                    }
+                    if (len === 3 && rTop + 1 >= 0 && rTop + 1 < rows) {
+                        ctx.fillStyle = d.midColor;
+                        ctx.fillRect(d.col * pixelSize, (rTop + 1) * pixelSize, pixelSize, pixelSize);
+                    }
+                    if (rBottom >= 0 && rBottom < rows) {
+                        ctx.fillStyle = d.bottomColor;
+                        ctx.fillRect(d.col * pixelSize, rBottom * pixelSize, pixelSize, pixelSize);
+                    }
+                }
+            }
+
+            // 3. Draw pre-baked dark-grey pixel clouds (with underside sheet lightning & small yellow bolt when active)
+            for (const cl of activeClouds) {
+                const leftCol = Math.round(cl.colFloat);
+                const flashState = (cl.lightningFrame > 0)
+                    ? (cl.lightningFrame >= 2 ? 2 : 1)
+                    : 0;
+                ctx.drawImage(
+                    BAKED_CLOUD_CANVASES[cl.variantIdx][flashState],
+                    leftCol * pixelSize,
+                    cl.row * pixelSize
+                );
+
+                // Draw small jagged yellow pixel lightning bolt beneath the cloud when active
+                if (cl.lightningFrame > 0 && cl.boltActive) {
+                    const boltStartCol = leftCol + cl.boltOffsetCol;
+                    const boltStartRow = cl.row + cl.height - 2;
+                    const flip = cl.boltFlip || 1;
+                    const boltPixels = [
+                        { dc: 0, dr: 0, color: '#fef08a' },
+                        { dc: 1 * flip, dr: 0, color: '#fde047' },
+                        { dc: 1 * flip, dr: 1, color: '#fef08a' },
+                        { dc: 2 * flip, dr: 1, color: '#fde047' },
+                        { dc: 2 * flip, dr: 2, color: '#fde047' },
+                        { dc: 1 * flip, dr: 2, color: '#fef08a' },
+                        { dc: 0, dr: 3, color: '#fef08a' },
+                        { dc: -1 * flip, dr: 3, color: '#facc15' },
+                        { dc: 0, dr: 4, color: '#fde047' },
+                        { dc: 1 * flip, dr: 4, color: '#fef08a' },
+                        { dc: 1 * flip, dr: 5, color: '#fde047' },
+                        { dc: 2 * flip, dr: 6, color: '#fde047' },
+                        { dc: 1 * flip, dr: 6, color: '#facc15' },
+                        { dc: 0, dr: 7, color: '#fde047' },
+                        { dc: -1 * flip, dr: 8, color: '#facc15' },
+                        { dc: -2 * flip, dr: 9, color: '#eab308' }
+                    ];
+                    for (const bp of boltPixels) {
+                        const bc = boltStartCol + bp.dc;
+                        const br = boltStartRow + bp.dr;
+                        if (bc >= 0 && bc < cols && br >= 0 && br < rows) {
+                            ctx.fillStyle = bp.color;
+                            ctx.fillRect(bc * pixelSize, br * pixelSize, pixelSize, pixelSize);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Update and draw 2-frame V-shaped 1-pixel raindrop splashes at 50% opacity on impact surfaces
+        function updateAndDrawRainSplashes() {
+            if (rainSplashes.length === 0) return;
+
+            for (let i = rainSplashes.length - 1; i >= 0; i--) {
+                const s = rainSplashes[i];
+                const isFirstFrame = s.age < 3;
+                const splashRow = isFirstFrame ? (s.row - 1) : s.row;
+                const alpha = isFirstFrame ? 0.52 : 0.32;
+
+                if (splashRow >= 0 && splashRow < rows) {
+                    ctx.fillStyle = `rgba(186, 204, 226, ${alpha})`;
+                    if (s.col - 1 >= 0 && s.col - 1 < cols) {
+                        ctx.fillRect((s.col - 1) * pixelSize, splashRow * pixelSize, pixelSize, pixelSize);
+                    }
+                    if (s.col + 1 >= 0 && s.col + 1 < cols) {
+                        ctx.fillRect((s.col + 1) * pixelSize, splashRow * pixelSize, pixelSize, pixelSize);
+                    }
+                }
+
+                s.age++;
+                if (s.age >= s.maxAge) {
+                    rainSplashes.splice(i, 1);
+                }
+            }
+        }
+
+        // =========================================================================
+        // 5. TREES, HAUNTED HOUSE, CHIMNEY SMOKE & DOOR PEEK
+        // =========================================================================
+        const HAUNTED_HOUSE_SPRITE = [
+            "..............K..............",
+            ".............KPK.............",
+            "............KLPBK............",
+            "...........KLPKPBK...........",
+            "..........KLPPJPPBK..........",
+            ".........KKLPBKPBBKK.........",
+            "........KVLPPBBBBPBBK........",
+            ".......KKKKUUUUUUUKKKK.KKKK..",
+            "..........KWWWWWWWK....KUKK..",
+            "..........KWKKKKKWK....KUK...",
+            ".......KKKKWKYKYKWKKKK.KUK...",
+            "......KRRRKUKKKKKUKRRRKUK....",
+            ".....KRRRRKWK1K1KWKRRRRK.....",
+            "....KRRRRRKWKKKKKWKRRRRRK....",
+            "...KRRRRRRKwwwwwwwKRRRRRRK...",
+            "..KRRRRRRRKwKwKwKwKRRRRRRRK..",
+            "..KRRRRRRRKKKKKKKKKRRRRRRRK..",
+            "..KKKKKKKKKKKKKKKKKKKKKKKKK..",
+            "....KWWWWWWWWWWWWWWWWWWWK....",
+            "....KWKKKKKWwKKKwWKKKKKWK....",
+            "....KWK2K2KwwDDDwwK3K3KWK....",
+            "....KWKKKKKwwDDDwwKKKKKWK....",
+            "....KWK4K4KwwDDDwwK5K5KWK....",
+            "....KWKKKKKwwJDDwwKKKKKWK....",
+            "....KWwwwwwwwDDDwwwwwwwWK....",
+            "..KKKKKKKKKKKKKKKKKKKKKKKKK..",
+            "..KRRRRRRRRRRRRRRRRRRRRRRRK..",
+            ".KKKKKKKKKKKKKKKKKKKKKKKKKKK."
+        ];
+
+        const HAUNTED_HOUSE_COLORS = {
+            'K': '#263238', // Dark slate-charcoal outline
+            'V': '#4c1d95', // Deep violet spire shadow
+            'B': '#6d28d9', // Rich purple spire roof
+            'P': '#8b5cf6', // Medium purple spire highlight
+            'L': '#a78bfa', // Light lavender spire roof highlight
+            'J': '#eab308', // Yellow roof cross jewel & doorknob
+            'U': '#3f4f51', // Slate tower trim & mid-ledge
+            'W': '#4c385e', // Dark muted purple wall
+            'w': '#6d597a', // Lighter lavender-purple inner wall panel
+            'R': '#2c3b3d', // Dark slate mansard side roofs & foundation step
+            'D': '#3b284d', // Dark purple front door
+            'Y': '#fde047', // Upper window glowing pane
+            '1': '#fb923c', // Upper window warm orange pane
+            '2': '#fde047', // Left window top pane
+            '3': '#fb923c', // Right window top pane
+            '4': '#fb923c', // Left window bottom pane
+            '5': '#fde047'  // Right window bottom pane
+        };
+
+        let twinklingLights = []; // Flickering haunted house window panes & glowing pumpkin faces
+        let currentTreeCoords = [];
+        let chimneyOrigin = null;
+        let chimneySmoke = [];
+        let chimneySpawnTimer = 0;
+
+        let doorState = {
+            originCol: null,
+            originRow: null,
+            phase: 'closed', // 'closed' -> 'opening' -> 'peeking' -> 'closing'
+            timer: 750,
+            eyeColor: '#4ade80'
+        };
+
+        function setTreePixel(r, c, color, visibleThresholdRow) {
+            if (r >= 0 && r < rows && c >= 0 && c < cols && color) {
+                treeGrid[r][c] = color;
+                if (r <= visibleThresholdRow) {
+                    foregroundObjectMask[r][c] = true;
+                }
+                currentTreeCoords.push({ r, c });
+            }
+        }
+
+        function applyBlackTreeOutline(visibleThresholdRow) {
+            const outlineCoords = [];
+            const dirs = [
+                { dr: -1, dc: 0 },
+                { dr: 1, dc: 0 },
+                { dr: 0, dc: -1 },
+                { dr: 0, dc: 1 }
+            ];
+
+            for (const pt of currentTreeCoords) {
+                for (const d of dirs) {
+                    const nr = pt.r + d.dr;
+                    const nc = pt.c + d.dc;
+                    if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && treeGrid[nr][nc] === null) {
+                        outlineCoords.push({ r: nr, c: nc });
+                    }
+                }
+            }
+
+            for (const o of outlineCoords) {
+                treeGrid[o.r][o.c] = '#000000';
+                if (o.r <= visibleThresholdRow) {
+                    foregroundObjectMask[o.r][o.c] = true;
+                }
+            }
+            currentTreeCoords = [];
+        }
+
+        // Style A: Spreading Branched Canopy Autumn Tree
+        function drawSpreadingAutumnTree(centerCol, groundRow, scaleWidth, scaleHeight, palette) {
+            currentTreeCoords = [];
+            const trunkHeight = 6 + scaleHeight * 2;
+            const trunkHalf = scaleWidth >= 2 ? 2 : 1;
+            const baseLeafRows = 2;
+            const visibleThresholdRow = groundRow - baseLeafRows;
+
+            // 1. Flared root base
+            for (let dx = -(trunkHalf + 2); dx <= (trunkHalf + 2); dx++) {
+                const col = centerCol + dx;
+                const isEdge = Math.abs(dx) === (trunkHalf + 2);
+                setTreePixel(groundRow, col, isEdge ? palette.barkLight : palette.barkDark, visibleThresholdRow);
+            }
+            for (let dx = -(trunkHalf + 1); dx <= (trunkHalf + 1); dx++) {
+                const col = centerCol + dx;
+                const isEdge = Math.abs(dx) === (trunkHalf + 1);
+                setTreePixel(groundRow - 1, col, isEdge ? palette.barkLight : palette.barkDark, visibleThresholdRow);
+            }
+
+            // 2. Vertical trunk shaft
+            for (let h = 2; h < trunkHeight; h++) {
+                const r = groundRow - h;
+                for (let dx = -trunkHalf; dx <= trunkHalf; dx++) {
+                    const isSpot = (h % 2 === 1 && Math.abs(dx) === trunkHalf);
+                    setTreePixel(r, centerCol + dx, isSpot ? palette.barkLight : palette.barkDark, visibleThresholdRow);
+                }
+            }
+
+            // 3. Y-Branches reaching outward
+            const branchBaseRow = groundRow - trunkHeight + 2;
+            const branchReach = 4 + scaleWidth * 2;
+            for (let step = 1; step <= branchReach; step++) {
+                const br = branchBaseRow - Math.floor((step + 1) / 2);
+                setTreePixel(br, centerCol - trunkHalf - step, palette.barkDark, visibleThresholdRow);
+                setTreePixel(br + 1, centerCol - trunkHalf - step, palette.barkDark, visibleThresholdRow);
+                setTreePixel(br, centerCol + trunkHalf + step, palette.barkDark, visibleThresholdRow);
+                setTreePixel(br + 1, centerCol + trunkHalf + step, palette.barkDark, visibleThresholdRow);
+            }
+
+            // 4. Layered triangular/umbrella autumn canopy
+            const canopyBottomRow = branchBaseRow - Math.floor(branchReach / 2) + 1;
+            const maxHalfW = 7 + scaleWidth * 3;
+            const canopyRows = 7 + scaleHeight * 2;
+
+            for (let layer = 0; layer < canopyRows; layer++) {
+                const r = canopyBottomRow - layer;
+                if (r < 1) break;
+
+                let halfW;
+                if (layer === 0) {
+                    halfW = Math.max(4, maxHalfW - 3);
+                } else if (layer === 1) {
+                    halfW = maxHalfW;
+                } else {
+                    const progress = (layer - 1) / Math.max(1, canopyRows - 2);
+                    halfW = Math.max(1, Math.round(maxHalfW * (1 - progress * 0.85)));
+                }
+
+                const heightRatio = layer / Math.max(1, canopyRows - 1);
+
+                for (let dx = -halfW; dx <= halfW; dx++) {
+                    if (layer === canopyRows - 1 && Math.abs(dx) === 0 && halfW >= 1) continue;
+
+                    const edgeDist = Math.abs(dx) / Math.max(1, halfW);
+                    let leafColor;
+
+                    if (heightRatio < 0.22) {
+                        leafColor = (Math.abs(dx) % 3 === 0) ? palette.midOrange : palette.bottomRed;
+                    } else if (heightRatio < 0.52) {
+                        leafColor = (edgeDist > 0.75) ? palette.topGold : ((Math.abs(dx + layer) % 3 === 0) ? palette.bottomRed : palette.midOrange);
+                    } else if (heightRatio < 0.80) {
+                        leafColor = (edgeDist > 0.6 || (dx + layer) % 2 === 0) ? palette.topGold : palette.midOrange;
+                    } else {
+                        leafColor = (Math.abs(dx) === halfW) ? palette.crestLight : palette.topGold;
+                    }
+
+                    if (layer <= 1 && Math.abs(dx) > 1 && Math.abs(dx) < halfW - 2 && Math.abs(dx) % 4 === 0) {
+                        leafColor = palette.barkDark;
+                    }
+
+                    setTreePixel(r, centerCol + dx, leafColor, visibleThresholdRow);
+                }
+            }
+
+            applyBlackTreeOutline(visibleThresholdRow);
+        }
+
+        // Style B: Asymmetric Multi-Lobe Deciduous Autumn Tree
+        function drawMultiLobeAutumnTree(centerCol, groundRow, scaleWidth, scaleHeight, flipDir, palette) {
+            currentTreeCoords = [];
+            const trunkHeight = 6 + scaleHeight * 2;
+            const baseLeafRows = 2;
+            const visibleThresholdRow = groundRow - baseLeafRows;
+
+            // 1. Slender brown trunk
+            for (let h = 0; h < trunkHeight; h++) {
+                const r = groundRow - h;
+                setTreePixel(r, centerCol, palette.trunkMain, visibleThresholdRow);
+                setTreePixel(r, centerCol + flipDir, palette.trunkShade, visibleThresholdRow);
+            }
+
+            // 2. Angled side branch arms
+            const forkRow = groundRow - Math.floor(trunkHeight * 0.55);
+            const armOffset = 3 + scaleWidth;
+            for (let dx = 1; dx <= armOffset; dx++) {
+                setTreePixel(forkRow, centerCol + dx * flipDir, palette.trunkShade, visibleThresholdRow);
+            }
+            for (let dy = 1; dy <= 4 + scaleHeight; dy++) {
+                setTreePixel(forkRow - dy, centerCol + armOffset * flipDir, palette.trunkMain, visibleThresholdRow);
+            }
+            setTreePixel(forkRow - 2, centerCol - 1 * flipDir, palette.trunkShade, visibleThresholdRow);
+            setTreePixel(forkRow - 3, centerCol - 2 * flipDir, palette.trunkShade, visibleThresholdRow);
+
+            const stampFoliageLobe = (lobeCol, lobeRow, rx, ry, mainCol, shadeCol, highlightCol) => {
+                for (let dy = -ry; dy <= ry; dy++) {
+                    for (let dx = -rx; dx <= rx; dx++) {
+                        const normDist = (dx * dx) / (rx * rx + 0.5) + (dy * dy) / (ry * ry + 0.5);
+                        if (normDist <= 1.05) {
+                            let c = mainCol;
+                            if (dy < -ry * 0.45 && (dx + dy) % 2 === 0) c = highlightCol;
+                            else if (normDist > 0.72 && (dx * 3 + dy) % 2 === 0) c = shadeCol;
+                            setTreePixel(lobeRow + dy, lobeCol + dx, c, visibleThresholdRow);
+                        }
+                    }
+                }
+            };
+
+            const baseCanopyRow = groundRow - trunkHeight;
+            const rx1 = 4 + scaleWidth;
+            const ry1 = 4 + scaleHeight;
+            const rx2 = 4 + scaleWidth;
+            const ry2 = 5 + scaleHeight;
+
+            stampFoliageLobe(
+                centerCol - (2 + scaleWidth) * flipDir,
+                baseCanopyRow - 1,
+                rx1,
+                ry1,
+                palette.lobe1Main,
+                palette.lobe1Shade,
+                palette.lobe1High
+            );
+
+            stampFoliageLobe(
+                centerCol + (2 + scaleWidth) * flipDir,
+                baseCanopyRow - 3 - scaleHeight,
+                rx2,
+                ry2,
+                palette.lobe2Main,
+                palette.lobe2Shade,
+                palette.lobe2High
+            );
+
+            stampFoliageLobe(
+                centerCol,
+                baseCanopyRow - 1,
+                Math.max(2, rx1 - 2),
+                Math.max(2, ry1 - 1),
+                palette.coreGold,
+                palette.lobe2Main,
+                palette.coreBright
+            );
+
+            applyBlackTreeOutline(visibleThresholdRow);
+        }
+
+        // Generate Haunted House + 2 to 4 random autumn trees per individual screen
+        function generateTrees() {
+            treeGrid = createEmpty2DGrid(null);
+            treeSurface = createEmpty2DGrid(false);
+            foregroundObjectMask = createEmpty2DGrid(false);
+            twinklingLights = [];
+            occupiedGroundIntervals = [];
+            chimneyOrigin = null;
+            chimneySmoke = [];
+            chimneySpawnTimer = 0;
+            doorState.originCol = null;
+            doorState.originRow = null;
+            doorState.phase = 'closed';
+            doorState.timer = 720 + Math.floor(Math.random() * 780);
+
+            const numScreens = multiScreen.getLocalScreenCount();
+            const screenCols = cols / numScreens;
+            const allPlacedTrees = [];
+
+            // 1. Place 1 Haunted House in a random location on the ground before placing trees
+            const houseWidth = HAUNTED_HOUSE_SPRITE[0].length;
+            const houseHeight = HAUNTED_HOUSE_SPRITE.length;
+            const houseHalfWidth = Math.floor(houseWidth / 2);
+            const chosenScreen = Math.floor(Math.random() * numScreens);
+            const houseScreenStart = Math.floor(chosenScreen * screenCols);
+            const houseScreenEnd = Math.floor((chosenScreen + 1) * screenCols);
+            const houseMinCol = houseScreenStart + houseHalfWidth + 4;
+            const houseMaxCol = houseScreenEnd - houseHalfWidth - 5;
+
+            if (houseMaxCol > houseMinCol && rows > houseHeight + 4) {
+                const houseCenterCol = houseMinCol + Math.floor(Math.random() * (houseMaxCol - houseMinCol + 1));
+                const houseLeftCol = houseCenterCol - houseHalfWidth;
+                const houseTopRow = rows - houseHeight;
+
+                chimneyOrigin = {
+                    col: houseLeftCol + 24,
+                    row: houseTopRow + 6
+                };
+
+                doorState.originCol = houseLeftCol + 13;
+                doorState.originRow = houseTopRow + 20;
+
+                const windowGroups = {};
+
+                for (let r = 0; r < houseHeight; r++) {
+                    const rowStr = HAUNTED_HOUSE_SPRITE[r];
+                    for (let c = 0; c < houseWidth; c++) {
+                        const ch = rowStr[c];
+                        if (ch !== '.' && HAUNTED_HOUSE_COLORS[ch]) {
+                            const gridR = houseTopRow + r;
+                            const gridC = houseLeftCol + c;
+                            if (gridR >= 0 && gridR < rows && gridC >= 0 && gridC < cols) {
+                                treeGrid[gridR][gridC] = HAUNTED_HOUSE_COLORS[ch];
+                                if (r < houseHeight - 2) {
+                                    foregroundObjectMask[gridR][gridC] = true;
+                                }
+                                if (['Y', '1', '2', '3', '4', '5'].includes(ch)) {
+                                    if (!windowGroups[ch]) {
+                                        windowGroups[ch] = {
+                                            pixels: [],
+                                            base: HAUNTED_HOUSE_COLORS[ch],
+                                            bright: '#fef08a',
+                                            glow: '#fde047',
+                                            dim: '#451a03',
+                                            phase: Math.random() * Math.PI * 2,
+                                            speed: 0.035 + Math.random() * 0.045
+                                        };
+                                    }
+                                    windowGroups[ch].pixels.push({ r: gridR, c: gridC });
+                                }
+                            }
+                        }
+                    }
+                }
+
+                for (const key of Object.keys(windowGroups)) {
+                    twinklingLights.push(windowGroups[key]);
+                }
+
+                allPlacedTrees.push({ col: houseCenterCol, halfWidth: houseHalfWidth + 4 });
+                occupiedGroundIntervals.push({ start: houseLeftCol - 1, end: houseLeftCol + houseWidth + 1 });
+            }
+
+            // 2. Place 2 to 4 random Autumn Trees per screen
+            const spreadingPalettes = [
+                {
+                    barkDark: '#5c1912', barkLight: '#853121',
+                    bottomRed: '#d94318', midOrange: '#f3921f', topGold: '#f9b234', crestLight: '#fbd160'
+                },
+                {
+                    barkDark: '#541b12', barkLight: '#7c321d',
+                    bottomRed: '#b91c1c', midOrange: '#ea580c', topGold: '#f59e0b', crestLight: '#fde047'
+                },
+                {
+                    barkDark: '#4a1c0b', barkLight: '#7c3520',
+                    bottomRed: '#c2410c', midOrange: '#d97706', topGold: '#eab308', crestLight: '#fef08a'
+                }
+            ];
+
+            const multiLobePalettes = [
+                {
+                    trunkMain: '#6e4720', trunkShade: '#543415',
+                    lobe1Main: '#e63946', lobe1Shade: '#b51717', lobe1High: '#f25c54',
+                    lobe2Main: '#f77f00', lobe2Shade: '#d65108', lobe2High: '#fcbf49',
+                    coreGold: '#fcbf49', coreBright: '#fde047'
+                },
+                {
+                    trunkMain: '#5c3a1a', trunkShade: '#42280e',
+                    lobe1Main: '#dc2626', lobe1Shade: '#991b1b', lobe1High: '#ef4444',
+                    lobe2Main: '#ea580c', lobe2Shade: '#c2410c', lobe2High: '#fb923c',
+                    coreGold: '#facc15', coreBright: '#fef08a'
+                },
+                {
+                    trunkMain: '#6b3e26', trunkShade: '#4a2a18',
+                    lobe1Main: '#b45309', lobe1Shade: '#78350f', lobe1High: '#d97706',
+                    lobe2Main: '#d94318', lobe2Shade: '#9a3412', lobe2High: '#f97316',
+                    coreGold: '#f59e0b', coreBright: '#fde047'
+                }
+            ];
+
+            for (let s = 0; s < numScreens; s++) {
+                const screenStartCol = Math.floor(s * screenCols);
+                const screenEndCol = Math.floor((s + 1) * screenCols);
+
+                const treeCount = 2 + Math.floor(Math.random() * 3);
+                let placedOnScreen = 0;
+                let attempts = 0;
+
+                while (placedOnScreen < treeCount && attempts < 240) {
+                    attempts++;
+
+                    const isSpreadingStyle = ((placedOnScreen + attempts) % 2 === 0);
+                    const scaleWidth = Math.floor(Math.random() * 3);
+                    const scaleHeight = Math.floor(Math.random() * 3);
+
+                    const maxHalfWidth = isSpreadingStyle ? (7 + scaleWidth * 3) : (7 + scaleWidth * 2);
+                    const minCol = screenStartCol + maxHalfWidth + 3;
+                    const maxCol = screenEndCol - maxHalfWidth - 4;
+                    if (maxCol <= minCol) break;
+
+                    const centerCol = minCol + Math.floor(Math.random() * (maxCol - minCol + 1));
+
+                    const overlaps = allPlacedTrees.some(t => Math.abs(t.col - centerCol) < (t.halfWidth + maxHalfWidth + 4));
+                    if (overlaps) continue;
+
+                    allPlacedTrees.push({ col: centerCol, halfWidth: maxHalfWidth });
+                    occupiedGroundIntervals.push({ start: centerCol - maxHalfWidth - 1, end: centerCol + maxHalfWidth + 1 });
+                    placedOnScreen++;
+
+                    const groundRow = rows - 1;
+                    if (isSpreadingStyle) {
+                        const pal = spreadingPalettes[Math.floor(Math.random() * spreadingPalettes.length)];
+                        drawSpreadingAutumnTree(centerCol, groundRow, scaleWidth, scaleHeight, pal);
+                    } else {
+                        const pal = multiLobePalettes[Math.floor(Math.random() * multiLobePalettes.length)];
+                        const flipDir = Math.random() < 0.5 ? 1 : -1;
+                        drawMultiLobeAutumnTree(centerCol, groundRow, scaleWidth, scaleHeight, flipDir, pal);
+                    }
+                }
+            }
+
+            // Compute exposed upward-facing surfaces on the trees and haunted house roof
+            for (let r = 1; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    if (treeGrid[r][c] !== null && treeGrid[r - 1][c] === null) {
+                        treeSurface[r][c] = true;
+                    }
+                }
+            }
+        }
+
+        // Update flickering window panes & glowing pumpkin faces on the cached layer
+        function drawTrees() {
+            for (const b of twinklingLights) {
+                const wave = Math.sin(twinkleTime * b.speed + b.phase) + Math.sin(twinkleTime * (b.speed * 2.3) + b.phase) * 0.35;
+                let chosenColor = b.base;
+                if (wave > 0.78) {
+                    chosenColor = b.glow;
+                } else if (wave > 0.25) {
+                    chosenColor = b.bright;
+                } else if (wave < -0.75) {
+                    chosenColor = b.dim;
+                }
+
+                if (b.lastColor !== chosenColor) {
+                    b.lastColor = chosenColor;
+                    if (b.pixels) {
+                        for (const pt of b.pixels) {
+                            treeGrid[pt.r][pt.c] = chosenColor;
+                            updateSceneCacheCell(pt.r, pt.c);
+                        }
+                    } else if (b.r !== undefined && b.c !== undefined) {
+                        treeGrid[b.r][b.c] = chosenColor;
+                        updateSceneCacheCell(b.r, b.c);
+                    }
+                }
+            }
+        }
+
+        // Draw the cached static trees, haunted house, landed pumpkins, and accumulated autumn leaves in a single call
+        function drawAccumulatedLeaves() {
+            ctx.drawImage(sceneCacheCanvas, 0, 0);
+        }
+
+        // Update and draw the Haunted House front door "Peek" Easter Egg
+        function updateAndDrawHauntedDoor() {
+            if (doorState.originCol === null || doorState.originRow === null) return;
+
+            const dc = doorState.originCol;
+            const dr = doorState.originRow;
+
+            if (doorState.phase === 'closed') {
+                doorState.timer--;
+                if (doorState.timer <= 0) {
+                    doorState.phase = 'opening';
+                    doorState.timer = 24;
+                    const eyePalette = ['#4ade80', '#38bdf8', '#facc15'];
+                    doorState.eyeColor = eyePalette[Math.floor(Math.random() * eyePalette.length)];
+                }
+                return;
+            }
+
+            doorState.timer--;
+            if (doorState.timer <= 0) {
+                if (doorState.phase === 'opening') {
+                    doorState.phase = 'peeking';
+                    doorState.timer = 190 + Math.floor(Math.random() * 70);
+                } else if (doorState.phase === 'peeking') {
+                    doorState.phase = 'closing';
+                    doorState.timer = 20;
+                } else if (doorState.phase === 'closing') {
+                    doorState.phase = 'closed';
+                    doorState.timer = 2400 + Math.floor(Math.random() * 2400);
+                    return;
+                }
+            }
+
+            const drawDoorPix = (c, r, color) => {
+                if (c >= 0 && c < cols && r >= 0 && r < rows) {
+                    ctx.fillStyle = color;
+                    ctx.fillRect(c * pixelSize, r * pixelSize, pixelSize, pixelSize);
+                }
+            };
+
+            if (doorState.phase === 'opening' || doorState.phase === 'closing') {
+                for (let ry = 0; ry < 5; ry++) {
+                    const warmColor = (ry === 0 || ry === 4) ? '#f59e0b' : '#fde047';
+                    drawDoorPix(dc, dr + ry, warmColor);
+                    drawDoorPix(dc + 1, dr + ry, '#3b284d');
+                    drawDoorPix(dc + 2, dr + ry, '#2e1d3d');
+                }
+                drawDoorPix(dc + 1, dr + 3, '#eab308');
+            } else if (doorState.phase === 'peeking') {
+                for (let ry = 0; ry < 5; ry++) {
+                    drawDoorPix(dc + 2, dr + ry, '#241630');
+                }
+                drawDoorPix(dc + 2, dr + 3, '#ca8a04');
+
+                const flicker = Math.sin(twinkleTime * 0.18) > 0 ? '#fde047' : '#fbbf24';
+                drawDoorPix(dc, dr, '#d97706');
+                drawDoorPix(dc + 1, dr, '#f59e0b');
+                drawDoorPix(dc, dr + 1, flicker);
+                drawDoorPix(dc + 1, dr + 1, '#f59e0b');
+
+                for (let ry = 2; ry < 5; ry++) {
+                    drawDoorPix(dc, dr + ry, '#09090b');
+                    drawDoorPix(dc + 1, dr + ry, '#09090b');
+                }
+
+                const isBlinking = (doorState.timer > 85 && doorState.timer < 95) || (doorState.timer > 35 && doorState.timer < 42);
+                if (!isBlinking && doorState.timer > 12) {
+                    drawDoorPix(dc, dr + 2, doorState.eyeColor);
+                    drawDoorPix(dc + 1, dr + 2, doorState.eyeColor);
+                }
+
+                if (dr + 5 < rows) {
+                    ctx.save();
+                    ctx.globalAlpha = 0.45;
+                    drawDoorPix(dc, dr + 5, '#fbbf24');
+                    drawDoorPix(dc + 1, dr + 5, '#f59e0b');
+                    ctx.restore();
+                }
+            }
+        }
+
+        // Persistent map to avoid per-frame allocations in chimney smoke rendering
+        const chimneySmokePixelMap = new Map();
+
+        // Update and draw semi-transparent chimney smoke puffs rising continuously from the Haunted House chimney
+        function updateAndDrawChimneySmoke() {
+            if (!chimneyOrigin) return;
+
+            chimneySpawnTimer--;
+            if (chimneySpawnTimer <= 0) {
+                chimneySpawnTimer = 12 + Math.floor(Math.random() * 10);
+                chimneySmoke.push({
+                    x: chimneyOrigin.col + (Math.random() - 0.5) * 0.4,
+                    y: chimneyOrigin.row,
+                    vx: (Math.random() - 0.5) * 0.018,
+                    vy: -(0.065 + Math.random() * 0.03),
+                    age: 0,
+                    maxAge: 210 + Math.floor(Math.random() * 80),
+                    isLavender: Math.random() < 0.55,
+                    phase: Math.random() * Math.PI * 2
+                });
+            }
+
+            chimneySmokePixelMap.clear();
+            const addSmokePixel = (c, r, isLavender, a) => {
+                if (c < 0 || c >= cols || r < 0 || r >= rows || a <= 0.02) return;
+                const key = r * cols + c;
+                const prev = chimneySmokePixelMap.get(key) || 0;
+                if (a > Math.abs(prev)) {
+                    chimneySmokePixelMap.set(key, isLavender ? a : -a);
+                }
+            };
+
+            for (let i = chimneySmoke.length - 1; i >= 0; i--) {
+                const p = chimneySmoke[i];
+                const directionalDrift = config.windDirection !== 0
+                    ? config.windDirection * 0.035
+                    : 0.014 * config.windMultiplier;
+                const breeze = Math.sin(ambientAirPhase + p.age * 0.045 + p.phase) * 0.028 + directionalDrift;
+                p.x += p.vx + breeze;
+                p.y += p.vy;
+                p.age++;
+
+                const lifeRatio = p.age / p.maxAge;
+                if (lifeRatio >= 1 || p.y < -2) {
+                    chimneySmoke.splice(i, 1);
+                    continue;
+                }
+
+                const fadeIn = Math.min(1, p.age / 8);
+                const fadeOut = Math.pow(1 - lifeRatio, 0.75);
+                const baseAlpha = fadeIn * fadeOut * 0.65;
+
+                const gc = Math.round(p.x);
+                const gr = Math.round(p.y);
+                addSmokePixel(gc, gr, p.isLavender, baseAlpha);
+
+                if (lifeRatio > 0.25) {
+                    const sideDir = Math.sin(p.phase + p.age * 0.06) >= 0 ? 1 : -1;
+                    addSmokePixel(gc + sideDir, gr, p.isLavender, baseAlpha * 0.75);
+                }
+                if (lifeRatio > 0.50) {
+                    addSmokePixel(gc, gr - 1, p.isLavender, baseAlpha * 0.60);
+                }
+            }
+
+            for (const [key, signedAlpha] of chimneySmokePixelMap.entries()) {
+                const r = Math.floor(key / cols);
+                const c = key % cols;
+                const rgb = signedAlpha > 0 ? '216, 180, 254' : '226, 232, 240';
+                ctx.fillStyle = `rgba(${rgb}, ${Math.abs(signedAlpha).toFixed(3)})`;
+                ctx.fillRect(c * pixelSize, r * pixelSize, pixelSize, pixelSize);
+            }
+        }
+
+        // =========================================================================
+        // 6. FALLING AUTUMN LEAVES & ACCUMULATION PHYSICS
+        // =========================================================================
+        const AUTUMN_LEAF_COLORS = [
+            '#7f1d1d', '#991b1b', '#b91c1c', '#dc2626', // Deep rich reds & crimson
+            '#451a03', '#78350f', '#92400e', '#7c2d12', // Dark rich browns & russet
+            '#9a3412', '#c2410c', '#ea580c', '#f97316', // Deep burnt orange & vivid orange
+            '#b45309', '#d97706', '#eab308', '#facc15', '#fde047' // Rich ochre & bright golden yellows
+        ];
+
+        // Reusable buckets for color-batched leaf rendering (reduces ctx.fillStyle switches to 17 per frame)
+        const leafColorBuckets = Array.from({ length: AUTUMN_LEAF_COLORS.length }, () => []);
+        let leaves = [];
+
+        function getRandomLeafColor() {
+            return AUTUMN_LEAF_COLORS[Math.floor(Math.random() * AUTUMN_LEAF_COLORS.length)];
+        }
+
+        function isSurface(r, c, ignoreTree = false) {
+            if (r >= rows) return true;
+            if (r < 0 || c < 0 || c >= cols) return false;
+            if (leafMask[r][c] !== null) return true;
+            if (!ignoreTree && treeSurface[r][c] && (r - 1 < 0 || leafMask[r - 1][c] === null)) return true;
+            return false;
+        }
+
+        // Settle a falling autumn leaf pixel at (startR, startC) preserving its individual autumn color
+        function settleLeafPixel(startR, startC, ignoreTree, colorHex) {
+            let sr = startR;
+            let sc = startC;
+            const leafColor = colorHex || getRandomLeafColor();
+
+            if (!ignoreTree && sr + 1 < rows && treeSurface[sr + 1][sc] && leafMask[sr][sc] !== null) {
+                ignoreTree = true;
+            }
+
+            for (let step = 0; step < 30; step++) {
+                while (sr + 1 < rows && !isSurface(sr + 1, sc, ignoreTree)) {
+                    sr++;
+                }
+                if (sr < 0) return;
+
+                if (!ignoreTree && sr + 1 < rows && treeSurface[sr + 1][sc] && leafMask[sr][sc] === null) {
+                    break;
+                }
+
+                const canLeft = sc > 0 && !isSurface(sr + 1, sc - 1, ignoreTree);
+                const canRight = sc < cols - 1 && !isSurface(sr + 1, sc + 1, ignoreTree);
+
+                if (canLeft && canRight) {
+                    sc += Math.random() < 0.5 ? -1 : 1;
+                    sr++;
+                } else if (canLeft) {
+                    sc--;
+                    sr++;
+                } else if (canRight) {
+                    sc++;
+                    sr++;
+                } else {
+                    break;
+                }
+            }
+
+            if (sr >= 0 && sr < rows && sc >= 0 && sc < cols) {
+                setLeafMaskCell(sr, sc, leafColor);
+                if (sr <= 4) {
+                    checkFullReset();
+                }
+            }
+        }
+
+        function checkFullReset() {
+            const topThresholdRow = 4;
+            if (rows <= topThresholdRow) return;
+            let filledCols = 0;
+            for (let c = 0; c < cols; c++) {
+                if (leafMask[topThresholdRow][c] !== null) filledCols++;
+            }
+
+            if (filledCols >= cols * 0.85) {
+                initScene();
+                leaves.forEach(f => {
+                    f.reset();
+                    f.y = Math.random() * canvas.height;
+                    f.fractionalY = f.y;
+                });
+            }
+        }
+
+        class PixelLeaf {
+            constructor() {
+                this.reset();
+                this.y = Math.random() * canvas.height;
+                this.fractionalY = this.y;
+            }
+
+            reset() {
+                this.col = Math.floor(Math.random() * cols);
+                this.x = this.col * pixelSize;
+                this.y = -pixelSize * (1 + Math.random() * 18);
+                this.fractionalY = this.y;
+                this.baseSpeed = 0.35 + Math.pow(Math.random(), 1.3) * 1.15;
+                this.buoyancy = 0.4 + Math.random() * 0.9;
+
+                this.vx = (Math.random() - 0.5) * 0.12;
+                this.targetVx = (Math.random() - 0.5) * 0.18;
+                this.flutterTimer = 15 + Math.floor(Math.random() * 75);
+                this.columnAccumulator = (Math.random() - 0.5) * 0.5;
+                this.wakeShiftRemaining = 0;
+                this.lastStirredFlight = -1;
+                this.colorIdx = Math.floor(Math.random() * AUTUMN_LEAF_COLORS.length);
+                this.colorHex = AUTUMN_LEAF_COLORS[this.colorIdx];
+                this.ignoreTree = Math.random() < 0.35;
+            }
+
+            update() {
+                this.flutterTimer--;
+                if (this.flutterTimer <= 0) {
+                    this.flutterTimer = 20 + Math.floor(Math.random() * 90);
+                    if (Math.random() < 0.25) {
+                        this.targetVx = (Math.random() - 0.5) * 0.03;
+                    } else {
+                        const localEddy = Math.sin(ambientAirPhase + this.col * 0.07 + this.fractionalY * 0.015) * 0.06;
+                        this.targetVx = ((Math.random() - 0.5) * 0.24 + localEddy) * this.buoyancy;
+                    }
+                }
+
+                this.vx += (this.targetVx - this.vx) * 0.035;
+
+                const currentGridRow = Math.floor(this.y / pixelSize);
+
+                // Slipstream shift as the Upright Skeleton flies past
+                let skeletonVerticalStir = 0;
+                if (skeletonState.active) {
+                    const skeletonLeft = skeletonState.colFloat - 4;
+                    const skeletonRight = skeletonState.colFloat + 29;
+                    const skeletonCenterRow = skeletonState.baseRow + Math.round(Math.sin(skeletonState.colFloat * 0.12)) + 16;
+                    const rowDist = currentGridRow - skeletonCenterRow;
+
+                    if (
+                        this.lastStirredFlight !== skeletonState.flightsThisCycle &&
+                        this.col >= skeletonLeft &&
+                        this.col <= skeletonRight &&
+                        Math.abs(rowDist) <= 14
+                    ) {
+                        this.wakeShiftRemaining = 5 + Math.random() * 5;
+                        this.lastStirredFlight = skeletonState.flightsThisCycle;
+                    }
+                }
+
+                if (this.wakeShiftRemaining > 0.05) {
+                    const stepShift = Math.min(0.32, this.wakeShiftRemaining * 0.08 + 0.04);
+                    this.columnAccumulator += stepShift;
+                    this.wakeShiftRemaining -= stepShift;
+                    skeletonVerticalStir = -0.18 * Math.min(1, this.wakeShiftRemaining / 4);
+                } else {
+                    this.wakeShiftRemaining = 0;
+                }
+
+                const directionalWindPush = (WIND_STRENGTH_SPEEDS[config.windStrength] || 0) * config.windDirection * (0.75 + this.buoyancy * 0.35);
+                this.columnAccumulator += (this.vx * config.windMultiplier) + directionalWindPush;
+
+                while (this.columnAccumulator >= 1.0) {
+                    this.columnAccumulator -= 1.0;
+                    if (this.col < cols - 1) {
+                        if (!isSurface(currentGridRow, this.col + 1, this.ignoreTree)) {
+                            this.col++;
+                        } else {
+                            this.columnAccumulator = 0;
+                            break;
+                        }
+                    } else {
+                        if (multiScreen.transferLeaf(1, this)) {
+                            this.reset();
+                            return;
+                        } else if (!isSurface(currentGridRow, 0, this.ignoreTree)) {
+                            this.col = 0;
+                        } else {
+                            this.columnAccumulator = 0;
+                            break;
+                        }
+                    }
+                }
+
+                while (this.columnAccumulator <= -1.0) {
+                    this.columnAccumulator += 1.0;
+                    if (this.col > 0) {
+                        if (!isSurface(currentGridRow, this.col - 1, this.ignoreTree)) {
+                            this.col--;
+                        } else {
+                            this.columnAccumulator = 0;
+                            break;
+                        }
+                    } else {
+                        if (multiScreen.transferLeaf(-1, this)) {
+                            this.reset();
+                            return;
+                        } else if (!isSurface(currentGridRow, cols - 1, this.ignoreTree)) {
+                            this.col = cols - 1;
+                        } else {
+                            this.columnAccumulator = 0;
+                            break;
+                        }
+                    }
+                }
+                this.x = this.col * pixelSize;
+
+                const prevRow = Math.floor(this.y / pixelSize);
+                const glideLift = Math.min(0.28, Math.abs(this.vx) * 0.85);
+                const microFlutter = 0.92 + Math.random() * 0.16;
+                const currentSpeed = Math.max(0.15, this.baseSpeed * (1 - glideLift) * microFlutter) * 1.7 * config.fallSpeedMultiplier;
+
+                this.fractionalY += currentSpeed + skeletonVerticalStir;
+                this.y = Math.floor(this.fractionalY / pixelSize) * pixelSize;
+                const newRow = Math.floor(this.y / pixelSize);
+
+                const startCheck = Math.max(0, prevRow);
+                const endCheck = Math.min(rows - 1, newRow);
+
+                for (let r = startCheck; r <= endCheck; r++) {
+                    if (isSurface(r + 1, this.col, this.ignoreTree)) {
+                        settleLeafPixel(r, this.col, this.ignoreTree, this.colorHex);
+                        this.reset();
+                        return;
+                    }
+                }
+
+                if (newRow >= rows - 1) {
+                    settleLeafPixel(rows - 1, this.col, this.ignoreTree, this.colorHex);
+                    this.reset();
+                }
+            }
+
+            draw() {
+                ctx.fillStyle = this.colorHex;
+                ctx.fillRect(this.x, this.y, pixelSize, pixelSize);
+            }
+        }
+
+        function updateLeafCount(targetCount) {
+            targetCount = parseInt(targetCount);
+            while (leaves.length < targetCount) {
+                const f = new PixelLeaf();
+                f.y = Math.random() * canvas.height;
+                f.fractionalY = f.y;
+                leaves.push(f);
+            }
+            while (leaves.length > targetCount) {
+                leaves.pop();
+            }
+        }
+
+        // =========================================================================
+        // 7. FLYING SKELETON & JACK-O'-LANTERN PUMPKIN DROPS
+        // =========================================================================
+        const SKELETON_SPRITE_FRAMES = [
+            [
+                // Frame 0: Upright Skeleton Waving
+                "...........KKKKKKK...........",
+                "..........KWWWWWWWK..........",
+                ".........KWWWWWWWWWK.........",
+                ".........KWWWWWWWWWK.........",
+                ".........KWWWWWWWWWK.........",
+                "....K.K..KWBKKWKKWWK.........",
+                "..K.KWK..KWBEEWEEWWK.........",
+                "..KWKWK..KCCEEWEEWWK.........",
+                "..KWBWKK.KCKWWWWWWCK.........",
+                "...KWWWK..KKBWWWWKK..........",
+                "....KWBK...KKEEEEK...........",
+                "....KWWK...KWBKCWBK..........",
+                "....KWWK..KKBWWWWBKK.........",
+                "....KWBK.KWWBWWWWWWWK........",
+                "....KWWKKWWK.KWWK.KWWKK......",
+                ".....KWBWWK.KWWWWK.KBWWKK....",
+                "......KKKK.KWCBBWCWK.KWWCWK..",
+                "...........KWWWWWWWK..KKWBWK.",
+                "...........KWBBBBBWK....KWWBK",
+                "............KWWWWWK.....KWBWK",
+                ".............KCCCK.....KKWWBK",
+                "............KWWWWWK...KWWBWWK",
+                "...........KWCWWWCWK..KWKWKWK",
+                "..........KWWBKKKBWWK..K.K.K.",
+                ".........KWWK.....KWWK.......",
+                ".......KKWBK.......KWWK......",
+                "......KWBWWK........KWWK.....",
+                ".......KCBWWK........KWWK....",
+                "........KKWWWK.......KWBBK...",
+                ".........KWBWK.......KWWK....",
+                ".........KWWK.......KWWK.....",
+                "........KWWBK......KWBK......",
+                "........KKKK......KBBWWWWK...",
+                "..................KKKKKKKK..."
+            ],
+            [
+                // Frame 1: Subtle hand-wave & leg-kick motion while flying across
+                "...........KKKKKKK...........",
+                "..........KWWWWWWWK..........",
+                ".........KWWWWWWWWWK.........",
+                ".........KWWWWWWWWWK.........",
+                "...K.K...KWWWWWWWWWK.........",
+                ".K.KWK...KWBKKWKKWWK.........",
+                ".KWKWK...KWBEEWEEWWK.........",
+                ".KWBWKK..KCCEEWEEWWK.........",
+                "..KWWWK..KCKWWWWWWCK.........",
+                "...KWBK...KKBWWWWKK..........",
+                "....KWWK...KKEEEEK...........",
+                "....KWWK...KWBKCWBK..........",
+                "....KWBK..KKBWWWWBKK.........",
+                "....KWWK.KWWBWWWWWWWK........",
+                ".....KWBKWWK.KWWK.KWWKK......",
+                "......KWWWK.KWWWWK.KBWWKK....",
+                ".......KKK.KWCBBWCWK.KWWCWK..",
+                "...........KWWWWWWWK..KKWBWK.",
+                "...........KWBBBBBWK....KWWBK",
+                "............KWWWWWK.....KWBWK",
+                ".............KCCCK....KKWWBWK",
+                "............KWWWWWK..KWWBWWK.",
+                "...........KWCWWWCWK.KWKWKWK.",
+                "..........KWWBKKKBWWK.K.K.K..",
+                ".........KWWK.....KWWK.......",
+                "........KWBK.......KWWK......",
+                ".......KWBWWK.......KWWK.....",
+                "........KCBWWK.......KWWK....",
+                ".........KKWWK.......KWBBK...",
+                "..........KWBWK......KWWK....",
+                "..........KWWK......KWWK.....",
+                ".........KWWBK.....KWBK......",
+                ".........KKKK.....KBBWWWWK...",
+                "..................KKKKKKKK..."
+            ]
+        ];
+
+        const SKELETON_COLORS = {
+            'W': '#ffffff', // Pure white skeleton bone
+            'C': '#a5f3fc', // Light cyan bone highlight
+            'B': '#00a8f3', // Vivid cyan/blue bone & rib shading
+            'K': '#3f3f46', // Dark grey pixel outline
+            'E': '#000000'  // Pitch-black skull eye sockets & jaw gap
+        };
+
+        const BAKED_SKELETON_CANVASES = SKELETON_SPRITE_FRAMES.map(frame => bakeSpriteCanvas(frame, SKELETON_COLORS));
+
+        const PUMPKIN_SPRITE = [
+            "...KKK...",
+            ".KKGGGKK.",
+            "KOYOOOYOK",
+            "KOOOyOOOK",
+            "KOBOOOOBK",
+            "KOYOYOYOK",
+            "KOBYOYBOK",
+            ".KBOOOOK.",
+            "..KKKKK.."
+        ];
+
+        const PUMPKIN_PALETTES = [
+            {
+                'K': '#000000',
+                'G': '#047857',
+                'B': '#8c4637',
+                'O': '#eb7524',
+                'Y': '#facc15',
+                'y': '#fef08a'
+            },
+            {
+                'K': '#000000',
+                'G': '#065f46',
+                'B': '#7c2d12',
+                'O': '#ea580c',
+                'Y': '#fde047',
+                'y': '#ffffff'
+            },
+            {
+                'K': '#000000',
+                'G': '#047857',
+                'B': '#78350f',
+                'O': '#d97706',
+                'Y': '#fef08a',
+                'y': '#ffffff'
+            }
+        ];
+
+        const BAKED_PUMPKIN_CANVASES = PUMPKIN_PALETTES.map(pal => bakeSpriteCanvas(PUMPKIN_SPRITE, pal));
+
+        let skeletonState = {
+            active: false,
+            colFloat: -34,
+            baseRow: 6,
+            speed: 0.34,
+            shakeTimer: 0,
+            flightsThisCycle: 0,
+            maxFlightsThisCycle: 7,
+            pumpkinsDroppedThisCycle: 0,
+            maxPumpkinsPerCycle: 8,
+            nextFlightTimer: 600,
+            dropQueue: []
+        };
+
+        let fallingPumpkins = [];
+
+        function resetSkeletonCycle() {
+            fallingPumpkins = [];
+            skeletonState.active = false;
+            skeletonState.shakeTimer = 0;
+            skeletonState.flightsThisCycle = 0;
+            skeletonState.maxFlightsThisCycle = 7;
+            skeletonState.pumpkinsDroppedThisCycle = 0;
+            skeletonState.maxPumpkinsPerCycle = 8;
+            skeletonState.nextFlightTimer = 960 + Math.floor(Math.random() * 840);
+            skeletonState.dropQueue = [];
+        }
+
+        // Simulate where a 9x9 pumpkin dropped at centerCol will come to rest on the accumulated leaves
+        function getSimulatedPumpkinBottomRow(centerCol) {
+            const pHeight = PUMPKIN_SPRITE.length;
+            let topRow = Math.max(3, skeletonState.baseRow + 26);
+            while (topRow + pHeight - 1 < rows - 1) {
+                const bottomRow = topRow + pHeight - 1;
+                let contactCount = 0;
+                for (let dc = -3; dc <= 3; dc++) {
+                    const checkCol = centerCol + dc;
+                    if (checkCol >= 0 && checkCol < cols) {
+                        if (bottomRow + 1 >= rows || (leafMask[bottomRow + 1] && leafMask[bottomRow + 1][checkCol] !== null)) {
+                            contactCount++;
+                        }
+                    }
+                }
+                if (contactCount >= 3) {
+                    const hasLeavesBelow = (bottomRow + 1 < rows) && leafMask[bottomRow + 1] && leafMask[bottomRow + 1][centerCol] !== null;
+                    return Math.min(rows - 1, hasLeavesBelow ? bottomRow + 1 : bottomRow);
+                }
+                topRow++;
+            }
+            return rows - 1;
+        }
+
+        // Verify that a pumpkin dropped at centerCol will not cover any tree/house
+        function canDropPumpkinAt(centerCol) {
+            const pHeight = PUMPKIN_SPRITE.length;
+            const pWidth = PUMPKIN_SPRITE[0].length;
+            const halfW = Math.floor(pWidth / 2);
+
+            if (centerCol - halfW - 1 < 2 || centerCol + halfW + 1 >= cols - 2) return false;
+
+            const finalBottomRow = getSimulatedPumpkinBottomRow(centerCol);
+            const topRow = finalBottomRow - pHeight + 1;
+            if (topRow < 4) return false;
+
+            const highestObjectRow = getHighestObjectRowInSpan(centerCol - halfW - 1, centerCol + halfW + 1);
+            if (highestObjectRow < Infinity) {
+                const ambientLeafRow = getAmbientLeafLineRow();
+                if (ambientLeafRow > highestObjectRow - 2 || finalBottomRow > highestObjectRow - 2) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        function pickPumpkinDropColumns(count) {
+            const margin = 10;
+            const minSpacing = 11;
+            const chosen = [];
+
+            let attempts = 0;
+            while (chosen.length < count && attempts < 240) {
+                attempts++;
+                const candidate = margin + Math.floor(Math.random() * Math.max(1, cols - margin * 2));
+                const farEnough = chosen.every(existing => Math.abs(existing - candidate) >= minSpacing);
+                if (!farEnough) continue;
+
+                if (!canDropPumpkinAt(candidate)) continue;
+                chosen.push(candidate);
+            }
+
+            return chosen.sort((a, b) => a - b);
+        }
+
+        function startSkeletonFlight() {
+            if (skeletonState.active || skeletonState.flightsThisCycle >= skeletonState.maxFlightsThisCycle || cols < 30) return;
+            skeletonState.active = true;
+            skeletonState.shakeTimer = 0;
+            skeletonState.colFloat = -SKELETON_SPRITE_FRAMES[0][0].length - 2;
+            skeletonState.baseRow = Math.max(3, Math.min(12, Math.floor(rows * (0.06 + Math.random() * 0.06))));
+
+            const remainingPumpkins = skeletonState.maxPumpkinsPerCycle - skeletonState.pumpkinsDroppedThisCycle;
+            if (remainingPumpkins > 0) {
+                const maxThisPass = Math.min(2, remainingPumpkins);
+                const numPumpkins = Math.floor(Math.random() * (maxThisPass + 1));
+                if (numPumpkins > 0) {
+                    skeletonState.dropQueue = pickPumpkinDropColumns(numPumpkins);
+                    skeletonState.pumpkinsDroppedThisCycle += skeletonState.dropQueue.length;
+                } else {
+                    skeletonState.dropQueue = [];
+                }
+            } else {
+                skeletonState.dropQueue = [];
+            }
+        }
+
+        // Stamp a landed Jack-O'-Lantern pumpkin into treeGrid & foregroundObjectMask with flickering yellow eyes/nose/grin
+        function settleLandedPumpkin(centerCol, bottomRow, palette) {
+            const pHeight = PUMPKIN_SPRITE.length;
+            const pWidth = PUMPKIN_SPRITE[0].length;
+            const halfW = Math.floor(pWidth / 2);
+            const leftCol = centerCol - halfW;
+            const topRow = bottomRow - pHeight + 1;
+            const colors = palette || PUMPKIN_PALETTES[0];
+            const glowingFacePixels = [];
+
+            for (let c = centerCol - 3; c <= centerCol + 3; c++) {
+                if (c >= 0 && c < cols) {
+                    for (let r = bottomRow + 1; r < rows; r++) {
+                        if (treeGrid[r][c] === null && leafMask[r][c] === null) {
+                            setLeafMaskCell(r, c, getRandomLeafColor());
+                        }
+                    }
+                }
+            }
+
+            for (let pr = 0; pr < pHeight; pr++) {
+                const rowStr = PUMPKIN_SPRITE[pr];
+                for (let pc = 0; pc < pWidth; pc++) {
+                    const ch = rowStr[pc];
+                    if (ch !== '.' && colors[ch]) {
+                        const gr = topRow + pr;
+                        const gc = leftCol + pc;
+                        if (gr >= 0 && gr < rows && gc >= 0 && gc < cols) {
+                            if (treeGrid[gr][gc] !== null) continue;
+                            treeGrid[gr][gc] = colors[ch];
+                            foregroundObjectMask[gr][gc] = true;
+                            setLeafMaskCell(gr, gc, null);
+                            updateSceneCacheCell(gr, gc);
+                            if (ch === 'Y' || ch === 'y') {
+                                glowingFacePixels.push({ r: gr, c: gc });
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (glowingFacePixels.length > 0) {
+                twinklingLights.push({
+                    pixels: glowingFacePixels,
+                    base: colors['Y'],
+                    bright: '#fef08a',
+                    glow: '#ffffff',
+                    dim: '#f59e0b',
+                    phase: Math.random() * Math.PI * 2,
+                    speed: 0.045 + Math.random() * 0.035
+                });
+            }
+
+            for (let pr = 0; pr < pHeight; pr++) {
+                const rowStr = PUMPKIN_SPRITE[pr];
+                for (let pc = 0; pc < pWidth; pc++) {
+                    if (rowStr[pc] !== '.') {
+                        const gr = topRow + pr;
+                        const gc = leftCol + pc;
+                        if (gr >= 1 && gr < rows && gc >= 0 && gc < cols) {
+                            if (treeGrid[gr - 1][gc] === null) {
+                                treeSurface[gr][gc] = true;
+                            }
+                        }
+                    }
+                }
+            }
+
+            occupiedGroundIntervals.push({ start: leftCol - 2, end: leftCol + pWidth + 1 });
+        }
+
+        function updateAndDrawSkeletonAndPumpkins() {
+            const fillRatio = getLeafFillRatio();
+
+            if (!skeletonState.active && skeletonState.flightsThisCycle < skeletonState.maxFlightsThisCycle) {
+                skeletonState.nextFlightTimer--;
+
+                const shouldGuaranteeFirstFlight = (skeletonState.flightsThisCycle === 0 && fillRatio >= 0.22 && fillRatio < 0.45);
+                const timerReady = (skeletonState.nextFlightTimer <= 0 && fillRatio < 0.78);
+
+                if (shouldGuaranteeFirstFlight || timerReady) {
+                    startSkeletonFlight();
+                }
+            }
+
+            if (skeletonState.active) {
+                skeletonState.colFloat += skeletonState.speed;
+                const currentSkeletonCol = Math.floor(skeletonState.colFloat);
+                const skeletonDropCol = currentSkeletonCol + 14;
+                const bobOffset = Math.round(Math.sin(skeletonState.colFloat * 0.12));
+                let shakeColOffset = 0;
+                let shakeRowOffset = 0;
+                if (skeletonState.shakeTimer > 0) {
+                    skeletonState.shakeTimer--;
+                    shakeColOffset = (skeletonState.shakeTimer % 2 === 0 ? 1 : -1) * (skeletonState.shakeTimer > 20 ? 2 : 1);
+                    shakeRowOffset = (Math.floor(skeletonState.shakeTimer / 2) % 2 === 0 ? 1 : -1);
+                }
+                const drawColBase = currentSkeletonCol + shakeColOffset;
+                const drawRow = skeletonState.baseRow + bobOffset + shakeRowOffset;
+
+                while (skeletonState.dropQueue.length > 0 && skeletonDropCol >= skeletonState.dropQueue[0]) {
+                    const dropCol = skeletonState.dropQueue.shift();
+                    if (!canDropPumpkinAt(dropCol)) continue;
+                    const paletteIdx = Math.floor(Math.random() * PUMPKIN_PALETTES.length);
+                    fallingPumpkins.push({
+                        col: dropCol,
+                        rowFloat: drawRow + 26,
+                        vy: 0.24 + Math.random() * 0.06,
+                        swayPhase: Math.random() * Math.PI * 2,
+                        paletteIdx,
+                        palette: PUMPKIN_PALETTES[paletteIdx]
+                    });
+                }
+
+                const animSpeed = skeletonState.shakeTimer > 0 ? 4 : 12;
+                const frameIdx = Math.floor(twinkleTime / animSpeed) % BAKED_SKELETON_CANVASES.length;
+                ctx.drawImage(BAKED_SKELETON_CANVASES[frameIdx], drawColBase * pixelSize, drawRow * pixelSize);
+
+                if (currentSkeletonCol > cols + 6) {
+                    skeletonState.active = false;
+                    skeletonState.shakeTimer = 0;
+                    skeletonState.flightsThisCycle++;
+                    skeletonState.nextFlightTimer = 1320 + Math.floor(Math.random() * 1200);
+                }
+            }
+
+            const pHeight = PUMPKIN_SPRITE.length;
+            const pWidth = PUMPKIN_SPRITE[0].length;
+            const halfW = Math.floor(pWidth / 2);
+
+            for (let i = fallingPumpkins.length - 1; i >= 0; i--) {
+                const p = fallingPumpkins[i];
+                p.rowFloat += p.vy * Math.max(0.6, config.fallSpeedMultiplier * 1.7 * 0.65);
+                if (p.fallThroughBottom && p.vx) {
+                    p.colFloat = (p.colFloat !== undefined ? p.colFloat : p.col) + p.vx;
+                    p.col = Math.round(p.colFloat);
+                }
+                const topRow = Math.floor(p.rowFloat);
+                const bottomRow = topRow + pHeight - 1;
+
+                if (p.fallThroughBottom) {
+                    if (topRow >= rows + 1) {
+                        fallingPumpkins.splice(i, 1);
+                        continue;
+                    }
+                } else {
+                    let contactCount = 0;
+                    for (let dc = -3; dc <= 3; dc++) {
+                        const checkCol = p.col + dc;
+                        if (checkCol >= 0 && checkCol < cols) {
+                            if (bottomRow + 1 >= rows || leafMask[bottomRow + 1][checkCol] !== null) {
+                                contactCount++;
+                            }
+                        }
+                    }
+
+                    if (bottomRow >= rows - 1 || contactCount >= 3) {
+                        const hasLeavesBelow = (bottomRow + 1 < rows) && leafMask[bottomRow + 1][p.col] !== null;
+                        let finalBottomRow = Math.min(rows - 1, hasLeavesBelow ? bottomRow + 1 : bottomRow);
+
+                        const highestObjectRow = getHighestObjectRowInSpan(p.col - halfW - 1, p.col + halfW + 1);
+                        if (highestObjectRow < Infinity && finalBottomRow > highestObjectRow - 2) {
+                            finalBottomRow = highestObjectRow - 2;
+                        }
+
+                        if (finalBottomRow - pHeight + 1 >= 0 && (highestObjectRow === Infinity || finalBottomRow <= highestObjectRow - 2)) {
+                            settleLandedPumpkin(p.col, finalBottomRow, p.palette);
+                        }
+                        fallingPumpkins.splice(i, 1);
+                        continue;
+                    }
+                }
+
+                const swayColOffset = Math.round(Math.sin(twinkleTime * 0.08 + p.swayPhase) * 0.6);
+                const leftCol = p.col - halfW + swayColOffset;
+                const pCanvas = BAKED_PUMPKIN_CANVASES[p.paletteIdx || 0];
+                ctx.drawImage(pCanvas, leftCol * pixelSize, topRow * pixelSize);
+            }
+        }
+
+        // =========================================================================
+        // 8. GROUND CREATURES — SUPER MARIO BOO GHOST & BRITISH HEDGEHOG
+        // =========================================================================
+        const BOO_SPRITE_FRAMES = [
+            [
+                // Frame 0: Classic Boo with raised hand & fangs
+                ".......KKKKKK.........",
+                ".....KKWWWWWWKK.......",
+                "....KWWWWWWWWWWK......",
+                "...KWWWWWWWWWWWWK.....",
+                "..KWWWEWWEWWWWWWWK....",
+                ".KWWWWEWWEWWWWWWWWK...",
+                ".KWWWWEWWEWWWWKKKKWK..",
+                ".KWWWWEWWEWWWKWWWWKVK.",
+                ".KWWWWWWWWWWWKWWWWKVK.",
+                ".KWWRWRWRWWWWWWWWWKK..",
+                ".KWWRRRRRWWWWKWWWWWK..",
+                ".KWWRRRRRWWWWKWWWWWWK.",
+                ".KWWRRRRRRWWWWWWWWWWK.",
+                "..KWWWRWRWRWWWWWWWWWK.",
+                "..KWWWWWWWWWWWWWWWWK..",
+                "...KWWWWWWWWWWWWWWK...",
+                "....KKWWWWWWWWWWKK....",
+                "......KKKKKKKKKK......"
+            ],
+            [
+                // Frame 1: Boo bobbing & fluttering hand/tail
+                ".......KKKKKK.........",
+                ".....KKWWWWWWKK.......",
+                "....KWWWWWWWWWWK......",
+                "...KWWWWWWWWWWWWK.....",
+                "..KWWWEWWEWWWWWWWK....",
+                ".KWWWWEWWEWWWWWWWWK...",
+                ".KWWWWEWWEWWWKKKKWWK..",
+                ".KWWWWEWWEWWKWWWWWKVK.",
+                ".KWWWWWWWWWWKWWWWWKVK.",
+                ".KWWRWRWRWWWWKWWWWKK..",
+                ".KWWRRRRRWWWWWWWWWWK..",
+                ".KWWRRRRRWWWWWWWWWWWK.",
+                ".KWWRRRRRRWWWWWWWWWK..",
+                "..KWWWRWRWRWWWWWWWK...",
+                "..KWWWWWWWWWWWWWWWK...",
+                "...KWWWWWWWWWWWWKK....",
+                "....KKWWWWWWWWKK......",
+                "......KKKKKKKK........"
+            ]
+        ];
+
+        const SHY_BOO_SPRITE = [
+            ".......KKKKKK.........",
+            ".....KKWWWWWWKK.......",
+            "....KWWWWWWWWWWK......",
+            "...KWWWWWWWWWWWWK.....",
+            "..KWWWKKWWWWKKWWWK....",
+            ".KWWWKWWKWWKWWKWWWK...",
+            ".KWWKWWWWKKWWWWKWWWK..",
+            ".KWWKWWWWWKWWWWKWWKVK.",
+            ".KWWWKWWWWKWWWWKWWKVK.",
+            ".KWWWWKKWWKKWWWKKWWK..",
+            ".KWWPPWWWWWWWWPPWWWK..",
+            ".KWWPPWWWWWWWWPPWWWWK.",
+            ".KWWWWWWWWWWWWWWWWWWK.",
+            "..KWWWWWWWWWWWWWWWWWK.",
+            "..KWWWWWWWWWWWWWWWWK..",
+            "...KWWWWWWWWWWWWWWK...",
+            "....KKWWWWWWWWWWKK....",
+            "......KKKKKKKKKK......"
+        ];
+
+        const BOO_COLORS = {
+            'K': '#334155', // Crisp dark-slate outline
+            'W': '#ffffff', // Pure white Boo body & fangs
+            'E': '#09090b', // Pitch-black vertical eyes
+            'R': '#ef4444', // Bright red open mouth
+            'V': '#e2e8f0', // Subtle wispy tail/edge shading
+            'P': '#fca5a5'  // Shy Boo pink cheek blush
+        };
+
+        // Pre-baked Boo canvases (facing left = default, facing right = flipped horizontally)
+        const BAKED_BOO_LEFT = BOO_SPRITE_FRAMES.map(f => bakeSpriteCanvas(f, BOO_COLORS, false));
+        const BAKED_BOO_RIGHT = BOO_SPRITE_FRAMES.map(f => bakeSpriteCanvas(f, BOO_COLORS, true));
+        const BAKED_SHY_BOO_LEFT = bakeSpriteCanvas(SHY_BOO_SPRITE, BOO_COLORS, false);
+        const BAKED_SHY_BOO_RIGHT = bakeSpriteCanvas(SHY_BOO_SPRITE, BOO_COLORS, true);
+
+        let booState = {
+            active: false,
+            appearancesThisCycle: 0,
+            maxAppearancesThisCycle: 2,
+            targetFillRatios: [0.18, 0.42],
+            cooldownTimer: 1500,
+            side: 'left',       // 'left' or 'right'
+            phase: 'entering',  // 'entering' -> 'pausing' -> 'leaving'
+            colFloat: -30,
+            targetCol: 8,
+            pauseTimer: 0,
+            speed: 0.16,
+            footRowFloat: 0
+        };
+
+        function getMaxSafeBooFillRatio() {
+            const spriteHeight = BOO_SPRITE_FRAMES[0].length;
+            if (!rows || rows <= spriteHeight + 8) return 0;
+            const maxLeafDepthRows = rows - (spriteHeight + 5);
+            return Math.max(0.12, Math.min(0.65, maxLeafDepthRows / rows));
+        }
+
+        function resetBooCycle() {
+            booState.active = false;
+            booState.appearancesThisCycle = 0;
+            booState.maxAppearancesThisCycle = 2;
+            booState.phase = 'entering';
+            booState.pauseTimer = 0;
+
+            const maxSafeFill = getMaxSafeBooFillRatio();
+            const minFill = Math.min(0.06, maxSafeFill * 0.2);
+            const usableSpan = Math.max(0.08, maxSafeFill * 0.90 - minFill);
+
+            let r1 = minFill + Math.random() * usableSpan;
+            let r2 = minFill + Math.random() * usableSpan;
+            if (r1 > r2) {
+                [r1, r2] = [r2, r1];
+            }
+
+            const minGap = usableSpan * 0.22;
+            if (r2 - r1 < minGap) {
+                r1 = Math.max(minFill, (r1 + r2) / 2 - minGap / 2);
+                r2 = Math.min(minFill + usableSpan, r1 + minGap);
+            }
+
+            booState.targetFillRatios = [r1, r2];
+            booState.cooldownTimer = 1200 + Math.floor(Math.random() * 2700);
+        }
+
+        function startBooWalk() {
+            const spriteWidth = BOO_SPRITE_FRAMES[0][0].length;
+            const spriteHeight = BOO_SPRITE_FRAMES[0].length;
+            if (cols < spriteWidth + 16 || rows < spriteHeight + 6) return false;
+
+            const walkInMargin = 8 + Math.floor(Math.random() * 7);
+            const leftTargetCol = walkInMargin;
+            const rightTargetCol = cols - spriteWidth - walkInMargin;
+
+            const leftFootRow = getLeafSurfaceRowAt(leftTargetCol + Math.floor(spriteWidth / 2));
+            const rightFootRow = getLeafSurfaceRowAt(rightTargetCol + Math.floor(spriteWidth / 2));
+
+            const minSafeFootRow = spriteHeight + 2;
+            const validSides = [];
+            if (leftFootRow >= minSafeFootRow) validSides.push('left');
+            if (rightFootRow >= minSafeFootRow) validSides.push('right');
+
+            if (validSides.length === 0) return false;
+
+            booState.side = validSides[Math.floor(Math.random() * validSides.length)];
+            booState.active = true;
+            booState.appearancesThisCycle++;
+            booState.phase = 'entering';
+            booState.pauseTimer = 110;
+
+            if (booState.side === 'left') {
+                booState.colFloat = -spriteWidth;
+                booState.targetCol = leftTargetCol;
+                booState.footRowFloat = leftFootRow;
+            } else {
+                booState.colFloat = cols;
+                booState.targetCol = rightTargetCol;
+                booState.footRowFloat = rightFootRow;
+            }
+            return true;
+        }
+
+        function updateAndDrawBoo() {
+            const spriteWidth = BOO_SPRITE_FRAMES[0][0].length;
+            const spriteHeight = BOO_SPRITE_FRAMES[0].length;
+
+            if (!booState.active) {
+                if (booState.appearancesThisCycle >= booState.maxAppearancesThisCycle) return;
+                if (booState.cooldownTimer > 0) {
+                    booState.cooldownTimer--;
+                }
+
+                const fillRatio = getLeafFillRatio();
+                const maxSafeFill = getMaxSafeBooFillRatio();
+                if (fillRatio >= maxSafeFill) return;
+
+                const targetFill = booState.targetFillRatios[booState.appearancesThisCycle] || 0.25;
+                if (booState.cooldownTimer <= 0 && fillRatio >= targetFill) {
+                    startBooWalk();
+                }
+                return;
+            }
+
+            if (booState.phase === 'entering') {
+                if (booState.side === 'left') {
+                    booState.colFloat += booState.speed;
+                    if (booState.colFloat >= booState.targetCol) {
+                        booState.colFloat = booState.targetCol;
+                        booState.phase = 'pausing';
+                    }
+                } else {
+                    booState.colFloat -= booState.speed;
+                    if (booState.colFloat <= booState.targetCol) {
+                        booState.colFloat = booState.targetCol;
+                        booState.phase = 'pausing';
+                    }
+                }
+            } else if (booState.phase === 'pausing') {
+                booState.pauseTimer--;
+                if (booState.pauseTimer <= 0) {
+                    booState.phase = 'leaving';
+                }
+            } else if (booState.phase === 'leaving') {
+                if (booState.side === 'left') {
+                    booState.colFloat -= booState.speed;
+                    if (booState.colFloat < -spriteWidth - 1) {
+                        booState.active = false;
+                        booState.cooldownTimer = 1200 + Math.floor(Math.random() * 1800);
+                        return;
+                    }
+                } else {
+                    booState.colFloat += booState.speed;
+                    if (booState.colFloat > cols + 1) {
+                        booState.active = false;
+                        booState.cooldownTimer = 1200 + Math.floor(Math.random() * 1800);
+                        return;
+                    }
+                }
+            }
+
+            const leftCol = Math.round(booState.colFloat);
+            const footCenterCol = leftCol + Math.floor(spriteWidth / 2);
+            const targetFootRow = getLeafSurfaceRowAt(footCenterCol);
+            booState.footRowFloat += (targetFootRow - booState.footRowFloat) * 0.15;
+            const hoverOffset = Math.round(Math.sin(twinkleTime * 0.1) * 1.0);
+            const bottomRow = Math.max(spriteHeight, Math.min(rows - 1, Math.round(booState.footRowFloat) - 1 + hoverOffset));
+            const topRow = bottomRow - spriteHeight + 1;
+
+            const isShyPausing = (booState.phase === 'pausing');
+            const frameIdx = Math.floor(twinkleTime / 10) % BOO_SPRITE_FRAMES.length;
+
+            const movingRight = (booState.side === 'left' && booState.phase !== 'leaving') ||
+                                (booState.side === 'right' && booState.phase === 'leaving');
+
+            const booCanvas = isShyPausing
+                ? (movingRight ? BAKED_SHY_BOO_RIGHT : BAKED_SHY_BOO_LEFT)
+                : (movingRight ? BAKED_BOO_RIGHT[frameIdx] : BAKED_BOO_LEFT[frameIdx]);
+
+            ctx.save();
+            if (isShyPausing) {
+                ctx.globalAlpha = 0.65;
+            }
+            ctx.drawImage(booCanvas, leftCol * pixelSize, topRow * pixelSize);
+            ctx.restore();
+        }
+
+        // 12x7 Pixel Art British Hedgehog (default sprites face right; flipped automatically when facing left)
+        const HEDGEHOG_WALK_FRAMES = [
+            [
+                // Frame 0: Trundling step A
+                "..KKKKKKKK..",
+                ".KBBBBBBBBK.",
+                "KBSBSBSBSBKK",
+                "KBSBSBSBTTTK",
+                "KBBBBBBBTTEN",
+                ".KKKKKKKKKK.",
+                "..KK.KK.KK.."
+            ],
+            [
+                // Frame 1: Trundling step B
+                "..KKKKKKKK..",
+                ".KBBBBBBBBK.",
+                "KSBSBSBSBBKK",
+                "KBSBSBSBTTTK",
+                "KBBBBBBBTTEN",
+                ".KKKKKKKKKK.",
+                ".KK..KK...KK"
+            ]
+        ];
+
+        const HEDGEHOG_SNUFFLE_SPRITE = [
+            "..KKKKKKKK..",
+            ".KBBBBBBBBK.",
+            "KBSBSBSBSBKK",
+            "KBSBSBSBTTN.",
+            "KBBBBBBBTTK.",
+            ".KKKKKKKKKK.",
+            "..KK....KK.."
+        ];
+
+        const HEDGEHOG_BALL_SPRITE = [
+            "...KKKKKK...",
+            "..KBSBSBSK..",
+            ".KBSBSBSBSK.",
+            ".KSBSBSBSBK.",
+            ".KBSBSBSBSK.",
+            "..KBBBBBBK..",
+            "...KKKKKK..."
+        ];
+
+        const HEDGEHOG_COLORS = {
+            'K': '#1c1917', // Crisp dark charcoal-brown outline
+            'B': '#451a03', // Deep chocolate brown spines
+            'S': '#b45309', // Warm amber-tan spine tips
+            'T': '#fde68a', // Soft cream-tan snout & face
+            'E': '#09090b', // Little black eye
+            'N': '#09090b'  // Little black button nose tip
+        };
+
+        // Pre-baked Hedgehog canvases (right-facing and left-facing)
+        const BAKED_HEDGEHOG_WALK_RIGHT = HEDGEHOG_WALK_FRAMES.map(f => bakeSpriteCanvas(f, HEDGEHOG_COLORS, false));
+        const BAKED_HEDGEHOG_WALK_LEFT = HEDGEHOG_WALK_FRAMES.map(f => bakeSpriteCanvas(f, HEDGEHOG_COLORS, true));
+        const BAKED_HEDGEHOG_SNUFFLE_RIGHT = bakeSpriteCanvas(HEDGEHOG_SNUFFLE_SPRITE, HEDGEHOG_COLORS, false);
+        const BAKED_HEDGEHOG_SNUFFLE_LEFT = bakeSpriteCanvas(HEDGEHOG_SNUFFLE_SPRITE, HEDGEHOG_COLORS, true);
+        const BAKED_HEDGEHOG_BALL_RIGHT = bakeSpriteCanvas(HEDGEHOG_BALL_SPRITE, HEDGEHOG_COLORS, false);
+        const BAKED_HEDGEHOG_BALL_LEFT = bakeSpriteCanvas(HEDGEHOG_BALL_SPRITE, HEDGEHOG_COLORS, true);
+
+        let hedgehogState = {
+            active: false,
+            appearancesThisCycle: 0,
+            maxAppearancesThisCycle: 4, // 2x the ghost's 2 appearances per reset
+            targetFillRatios: [0.08, 0.22, 0.38, 0.54],
+            cooldownTimer: 700,
+            side: 'left',       // 'left' or 'right'
+            phase: 'entering',  // 'entering' -> 'snuffling1' -> 'curled' -> 'snuffling2' -> 'leaving'
+            colFloat: -16,
+            targetCol: 14,
+            phaseTimer: 0,
+            speed: 0.09,
+            footRowFloat: 0
+        };
+
+        function resetHedgehog() {
+            hedgehogState.active = false;
+            hedgehogState.appearancesThisCycle = 0;
+            hedgehogState.maxAppearancesThisCycle = 4;
+            hedgehogState.phase = 'entering';
+            hedgehogState.phaseTimer = 0;
+
+            const maxSafeFill = getMaxSafeBooFillRatio();
+            const minFill = Math.min(0.04, maxSafeFill * 0.12);
+            const usableSpan = Math.max(0.12, maxSafeFill * 0.92 - minFill);
+            const bandSpan = usableSpan / 4;
+
+            hedgehogState.targetFillRatios = [
+                minFill + bandSpan * (0.15 + Math.random() * 0.65),
+                minFill + bandSpan * (1.15 + Math.random() * 0.65),
+                minFill + bandSpan * (2.15 + Math.random() * 0.65),
+                minFill + bandSpan * (3.15 + Math.random() * 0.65)
+            ];
+            hedgehogState.cooldownTimer = 600 + Math.floor(Math.random() * 900);
+        }
+
+        function startHedgehogWalk() {
+            const spriteWidth = HEDGEHOG_WALK_FRAMES[0][0].length;
+            const spriteHeight = HEDGEHOG_WALK_FRAMES[0].length;
+            if (cols < spriteWidth + 24 || rows < spriteHeight + 8) return false;
+
+            const walkDistance = 12 + Math.floor(Math.random() * 14);
+            const leftTargetCol = walkDistance;
+            const rightTargetCol = cols - spriteWidth - walkDistance;
+
+            const leftFootRow = getLeafSurfaceRowAt(leftTargetCol + Math.floor(spriteWidth / 2));
+            const rightFootRow = getLeafSurfaceRowAt(rightTargetCol + Math.floor(spriteWidth / 2));
+            const minSafeRow = spriteHeight + 4;
+
+            const validSides = [];
+            if (leftFootRow >= minSafeRow && !(booState.active && booState.side === 'left')) {
+                validSides.push('left');
+            }
+            if (rightFootRow >= minSafeRow && !(booState.active && booState.side === 'right')) {
+                validSides.push('right');
+            }
+            if (validSides.length === 0) return false;
+
+            hedgehogState.side = validSides[Math.floor(Math.random() * validSides.length)];
+            hedgehogState.active = true;
+            hedgehogState.appearancesThisCycle++;
+            hedgehogState.phase = 'entering';
+
+            if (hedgehogState.side === 'left') {
+                hedgehogState.colFloat = -spriteWidth;
+                hedgehogState.targetCol = leftTargetCol;
+                hedgehogState.footRowFloat = leftFootRow;
+            } else {
+                hedgehogState.colFloat = cols;
+                hedgehogState.targetCol = rightTargetCol;
+                hedgehogState.footRowFloat = rightFootRow;
+            }
+            return true;
+        }
+
+        function updateAndDrawHedgehog() {
+            const spriteWidth = HEDGEHOG_WALK_FRAMES[0][0].length;
+            const spriteHeight = HEDGEHOG_WALK_FRAMES[0].length;
+
+            if (!hedgehogState.active) {
+                if (hedgehogState.appearancesThisCycle >= hedgehogState.maxAppearancesThisCycle) return;
+                if (hedgehogState.cooldownTimer > 0) {
+                    hedgehogState.cooldownTimer--;
+                }
+
+                const fillRatio = getLeafFillRatio();
+                const maxSafeFill = getMaxSafeBooFillRatio();
+                if (fillRatio >= maxSafeFill) return;
+
+                const targetFill = hedgehogState.targetFillRatios[hedgehogState.appearancesThisCycle] || 0.2;
+                if (hedgehogState.cooldownTimer <= 0 && fillRatio >= targetFill) {
+                    if (!startHedgehogWalk()) {
+                        hedgehogState.cooldownTimer = 240;
+                    }
+                }
+                return;
+            }
+
+            if (hedgehogState.phase === 'entering') {
+                if (hedgehogState.side === 'left') {
+                    hedgehogState.colFloat += hedgehogState.speed;
+                    if (hedgehogState.colFloat >= hedgehogState.targetCol) {
+                        hedgehogState.colFloat = hedgehogState.targetCol;
+                        hedgehogState.phase = 'snuffling1';
+                        hedgehogState.phaseTimer = 55;
+                    }
+                } else {
+                    hedgehogState.colFloat -= hedgehogState.speed;
+                    if (hedgehogState.colFloat <= hedgehogState.targetCol) {
+                        hedgehogState.colFloat = hedgehogState.targetCol;
+                        hedgehogState.phase = 'snuffling1';
+                        hedgehogState.phaseTimer = 55;
+                    }
+                }
+            } else if (hedgehogState.phase === 'snuffling1') {
+                hedgehogState.phaseTimer--;
+                if (hedgehogState.phaseTimer <= 0) {
+                    hedgehogState.phase = 'curled';
+                    hedgehogState.phaseTimer = 110 + Math.floor(Math.random() * 60);
+                }
+            } else if (hedgehogState.phase === 'curled') {
+                hedgehogState.phaseTimer--;
+                if (hedgehogState.phaseTimer <= 0) {
+                    hedgehogState.phase = 'snuffling2';
+                    hedgehogState.phaseTimer = 45;
+                }
+            } else if (hedgehogState.phase === 'snuffling2') {
+                hedgehogState.phaseTimer--;
+                if (hedgehogState.phaseTimer <= 0) {
+                    hedgehogState.phase = 'leaving';
+                }
+            } else if (hedgehogState.phase === 'leaving') {
+                if (hedgehogState.side === 'left') {
+                    hedgehogState.colFloat -= hedgehogState.speed;
+                    if (hedgehogState.colFloat < -spriteWidth - 1) {
+                        hedgehogState.active = false;
+                        hedgehogState.cooldownTimer = 750 + Math.floor(Math.random() * 950);
+                        return;
+                    }
+                } else {
+                    hedgehogState.colFloat += hedgehogState.speed;
+                    if (hedgehogState.colFloat > cols + 1) {
+                        hedgehogState.active = false;
+                        hedgehogState.cooldownTimer = 750 + Math.floor(Math.random() * 950);
+                        return;
+                    }
+                }
+            }
+
+            const leftCol = Math.round(hedgehogState.colFloat);
+            const centerCol = leftCol + Math.floor(spriteWidth / 2);
+            const targetFootRow = getLeafSurfaceRowAt(centerCol);
+            hedgehogState.footRowFloat += (targetFootRow - hedgehogState.footRowFloat) * 0.2;
+            const bottomRow = Math.max(spriteHeight, Math.min(rows - 1, Math.round(hedgehogState.footRowFloat)));
+            const topRow = bottomRow - spriteHeight + 1;
+
+            const facingRight = (hedgehogState.side === 'left' && hedgehogState.phase !== 'leaving') ||
+                                (hedgehogState.side === 'right' && hedgehogState.phase === 'leaving');
+
+            let hedgehogCanvas;
+            if (hedgehogState.phase === 'curled') {
+                hedgehogCanvas = facingRight ? BAKED_HEDGEHOG_BALL_RIGHT : BAKED_HEDGEHOG_BALL_LEFT;
+            } else if (hedgehogState.phase === 'snuffling1' || hedgehogState.phase === 'snuffling2') {
+                const useSnuffle = (Math.floor(twinkleTime / 8) % 2 === 0);
+                hedgehogCanvas = useSnuffle
+                    ? (facingRight ? BAKED_HEDGEHOG_SNUFFLE_RIGHT : BAKED_HEDGEHOG_SNUFFLE_LEFT)
+                    : (facingRight ? BAKED_HEDGEHOG_WALK_RIGHT[0] : BAKED_HEDGEHOG_WALK_LEFT[0]);
+            } else {
+                const frameIdx = Math.floor(twinkleTime / 6) % HEDGEHOG_WALK_FRAMES.length;
+                hedgehogCanvas = facingRight ? BAKED_HEDGEHOG_WALK_RIGHT[frameIdx] : BAKED_HEDGEHOG_WALK_LEFT[frameIdx];
+            }
+
+            ctx.drawImage(hedgehogCanvas, leftCol * pixelSize, topRow * pixelSize);
+        }
+
+        // =========================================================================
+        // 9. UK FIREWORKS NIGHT — ROCKETS, BURSTS & DRIFTING SMOKE
+        // =========================================================================
+        const FIREWORK_PALETTES = [
+            { main: '#00a8f3', mid: '#38bdf8', tip: '#bae6fd', core: '#ffffff', trailRgb: '56, 189, 248' },  // Electric Sky Blue & Ice Cyan
+            { main: '#10b981', mid: '#34d399', tip: '#a7f3d0', core: '#ffffff', trailRgb: '52, 211, 153' },  // Vivid Emerald & Mint Green
+            { main: '#06b6d4', mid: '#22d3ee', tip: '#67e8f9', core: '#ecfeff', trailRgb: '34, 211, 238' },  // Bright Aqua & Turquoise
+            { main: '#22c55e', mid: '#4ade80', tip: '#bbf7d0', core: '#ffffff', trailRgb: '74, 222, 128' },  // Neon Lime-Green & Seafoam
+            { main: '#6366f1', mid: '#818cf8', tip: '#c7d2fe', core: '#ffffff', trailRgb: '129, 140, 248' }, // Cool Indigo & Periwinkle Blue
+            { main: '#9333ea', mid: '#c084fc', tip: '#f3e8ff', core: '#ffffff', trailRgb: '192, 132, 252' }, // Royal Purple & Electric Lavender
+            { main: '#d946ef', mid: '#e879f9', tip: '#fae8ff', core: '#ffffff', trailRgb: '232, 121, 249' }, // Vibrant Fuchsia & Orchid Purple
+            { main: '#ec4899', mid: '#f472b6', tip: '#fce7f3', core: '#ffffff', trailRgb: '244, 114, 182' }  // Hot Neon Pink & Cool Rose
+        ];
+
+        let fireworkState = {
+            active: false,
+            phase: 'rising', // 'rising' -> 'exploding'
+            timer: 240,
+            style: 0,        // 0 = 8-Ray Square-Core, 1 = Chrysanthemum Streamer + Crosses
+            paletteIdx: -1,
+            palette: FIREWORK_PALETTES[0],
+            startX: 0,
+            startY: 0,
+            x: 0,
+            y: 0,
+            vx: 0,
+            vy: 0,
+            gravity: 0.008,
+            targetY: 12,
+            stemTrail: [],
+            burstTimer: 0,
+            maxBurstTimer: 85,
+            hitSkeleton: false,
+            streamers: [],
+            crosses: [],
+            sparks: []
+        };
+
+        let fireworkSmoke = [];
+
+        function resetFirework() {
+            fireworkState.active = false;
+            fireworkState.stemTrail = [];
+            fireworkSmoke = [];
+            fireworkState.timer = 240 + Math.floor(Math.random() * 300);
+        }
+
+        function startFirework() {
+            if (cols < 30 || rows < 20) return;
+
+            fireworkState.style = Math.random() < 0.5 ? 0 : 1;
+
+            let nextIdx = Math.floor(Math.random() * FIREWORK_PALETTES.length);
+            if (FIREWORK_PALETTES.length > 1 && nextIdx === fireworkState.paletteIdx) {
+                nextIdx = (nextIdx + 1 + Math.floor(Math.random() * (FIREWORK_PALETTES.length - 1))) % FIREWORK_PALETTES.length;
+            }
+            fireworkState.paletteIdx = nextIdx;
+            fireworkState.palette = FIREWORK_PALETTES[nextIdx];
+
+            const launchCol = Math.floor(cols * (0.15 + Math.random() * 0.70));
+            const groundSurfaceRow = getLeafSurfaceRowAt(launchCol);
+
+            fireworkState.startX = launchCol;
+            fireworkState.startY = groundSurfaceRow;
+            fireworkState.x = launchCol;
+            fireworkState.y = groundSurfaceRow;
+            fireworkState.targetY = Math.max(10, Math.floor(rows * (0.16 + Math.random() * 0.22)));
+
+            let dir;
+            if (launchCol < cols * 0.42) {
+                dir = 1;
+            } else if (launchCol > cols * 0.58) {
+                dir = -1;
+            } else {
+                dir = Math.random() < 0.5 ? -1 : 1;
+            }
+            fireworkState.vx = dir * (0.22 + Math.random() * 0.24);
+            fireworkState.vy = -(0.85 + Math.random() * 0.25);
+            fireworkState.stemTrail = [{ c: launchCol, r: groundSurfaceRow, alpha: 1.0 }];
+            fireworkState.phase = 'rising';
+            fireworkState.burstTimer = 0;
+            fireworkState.maxBurstTimer = 90;
+            fireworkState.hitSkeleton = false;
+            fireworkState.active = true;
+        }
+
+        // Check if the firework burst is on or near the flying skeleton; if so, shake him and drop 3 pumpkins off the bottom of the screen
+        function checkFireworkSkeletonHit() {
+            if (!skeletonState.active || !fireworkState.active || fireworkState.hitSkeleton) return;
+
+            const skelWidth = SKELETON_SPRITE_FRAMES[0][0].length;
+            const skelHeight = SKELETON_SPRITE_FRAMES[0].length;
+            const skelLeft = skeletonState.colFloat;
+            const skelRight = skeletonState.colFloat + skelWidth;
+            const skelTop = skeletonState.baseRow;
+            const skelBottom = skeletonState.baseRow + skelHeight;
+
+            const proximityMargin = 14;
+            const nearX = fireworkState.x >= (skelLeft - proximityMargin) && fireworkState.x <= (skelRight + proximityMargin);
+            const nearY = fireworkState.y >= (skelTop - proximityMargin) && fireworkState.y <= (skelBottom + proximityMargin);
+
+            if (nearX && nearY) {
+                fireworkState.hitSkeleton = true;
+                skeletonState.shakeTimer = 48;
+
+                const centerCol = Math.round(skeletonState.colFloat + Math.floor(skelWidth / 2));
+                const spawnRow = skeletonState.baseRow + 22;
+                const offsets = [-6, 0, 6];
+                const driftVelocities = [-0.14, 0, 0.14];
+
+                for (let i = 0; i < 3; i++) {
+                    const startCol = Math.max(4, Math.min(cols - 5, centerCol + offsets[i]));
+                    const paletteIdx = i % PUMPKIN_PALETTES.length;
+                    fallingPumpkins.push({
+                        col: startCol,
+                        colFloat: startCol,
+                        vx: driftVelocities[i],
+                        rowFloat: spawnRow + (i === 1 ? 2 : 0),
+                        vy: 0.30 + i * 0.03,
+                        swayPhase: Math.random() * Math.PI * 2,
+                        paletteIdx,
+                        palette: PUMPKIN_PALETTES[paletteIdx],
+                        fallThroughBottom: true
+                    });
+                }
+            }
+        }
+
+        // Check if the rising or exploding firework hits or is near any cloud
+        function checkFireworkCloudInteraction(isExploding) {
+            if (!fireworkState.active || activeClouds.length === 0) return false;
+            const margin = isExploding ? 12 : 1;
+            let hitAnyCloud = false;
+
+            for (const cl of activeClouds) {
+                const clLeft = cl.colFloat - margin;
+                const clRight = cl.colFloat + cl.width + margin;
+                const clTop = cl.row - margin;
+                const clBottom = cl.row + cl.height + margin;
+
+                if (
+                    fireworkState.x >= clLeft &&
+                    fireworkState.x <= clRight &&
+                    fireworkState.y >= clTop &&
+                    fireworkState.y <= clBottom
+                ) {
+                    triggerCloudLightning(cl, true, true);
+                    hitAnyCloud = true;
+                }
+            }
+            return hitAnyCloud;
+        }
+
+        function triggerFireworkBurst() {
+            fireworkState.phase = 'exploding';
+            fireworkState.burstTimer = 0;
+            const cx = Math.round(fireworkState.x);
+            const cy = Math.round(fireworkState.y);
+
+            checkFireworkSkeletonHit();
+            checkFireworkCloudInteraction(true);
+
+            const numSmokePuffs = 18 + Math.floor(Math.random() * 8);
+            for (let i = 0; i < numSmokePuffs; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const dist = Math.pow(Math.random(), 0.7) * 6.5;
+                fireworkSmoke.push({
+                    x: cx + Math.cos(angle) * dist,
+                    y: cy + Math.sin(angle) * (dist * 0.8),
+                    speed: 0.08 + Math.random() * 0.06,
+                    vy: (Math.random() - 0.5) * 0.025 - 0.008,
+                    age: 0,
+                    maxAge: 185 + Math.floor(Math.random() * 85),
+                    maxAlpha: 0.32 + Math.random() * 0.16,
+                    isDarkerSlate: Math.random() < 0.5,
+                    wide: Math.random() < 0.55
+                });
+            }
+
+            fireworkState.streamers = [];
+            fireworkState.crosses = [];
+            fireworkState.sparks = [];
+
+            if (fireworkState.style === 0) {
+                for (let i = 0; i < 10; i++) {
+                    const angle = (Math.PI * 2 * i) / 10 + (Math.random() - 0.5) * 0.4;
+                    const dist = 8 + Math.floor(Math.random() * 7);
+                    fireworkState.sparks.push({
+                        c: cx + Math.round(Math.cos(angle) * dist),
+                        r: cy + Math.round(Math.sin(angle) * dist)
+                    });
+                }
+            } else {
+                const numStreamers = 16;
+                for (let i = 0; i < numStreamers; i++) {
+                    const angle = (Math.PI * 2 * i) / numStreamers + (Math.random() - 0.5) * 0.12;
+                    const length = 8 + Math.floor(Math.random() * 5);
+                    fireworkState.streamers.push({
+                        angle,
+                        length,
+                        droop: 0.12 + Math.random() * 0.10
+                    });
+                }
+                const numCrosses = 8;
+                for (let j = 0; j < numCrosses; j++) {
+                    const cAngle = (Math.PI * 2 * j) / numCrosses + 0.2;
+                    const cDist = 10 + Math.floor(Math.random() * 4);
+                    fireworkState.crosses.push({
+                        c: cx + Math.round(Math.cos(cAngle) * cDist),
+                        r: cy + Math.round(Math.sin(cAngle) * cDist)
+                    });
+                }
+            }
+        }
+
+        // Persistent maps to avoid allocating new Maps & objects every frame during firework trails & smoke
+        const fireworkSmokePixelMap = new Map();
+        const fireworkTrailPixelMap = new Map();
+
+        function updateAndDrawFireworkSmoke() {
+            if (fireworkSmoke.length === 0) return;
+
+            fireworkSmokePixelMap.clear();
+            const addSmokePixel = (c, r, isDarkerSlate, a) => {
+                if (c < 0 || c >= cols || r < 0 || r >= rows || a <= 0.015) return;
+                const key = r * cols + c;
+                const prev = fireworkSmokePixelMap.get(key) || 0;
+                if (a > Math.abs(prev)) {
+                    fireworkSmokePixelMap.set(key, isDarkerSlate ? a : -a);
+                }
+            };
+
+            for (let i = fireworkSmoke.length - 1; i >= 0; i--) {
+                const p = fireworkSmoke[i];
+                if (config.windStrength > 0 && config.windDirection !== 0) {
+                    const windSpeed = (WIND_STRENGTH_SPEEDS[config.windStrength] || 0) * (p.speed / 0.11);
+                    p.x += config.windDirection * windSpeed;
+                } else {
+                    p.x -= p.speed * (0.75 + config.windMultiplier * 0.25);
+                }
+                p.y += p.vy;
+                p.age++;
+
+                const lifeRatio = p.age / p.maxAge;
+                if (lifeRatio >= 1 || p.x < -3 || p.x > cols + 3) {
+                    fireworkSmoke.splice(i, 1);
+                    continue;
+                }
+
+                const fadeIn = Math.min(1, p.age / 10);
+                const fadeOut = Math.pow(1 - lifeRatio, 0.95);
+                const alpha = fadeIn * fadeOut * p.maxAlpha;
+
+                const gc = Math.round(p.x);
+                const gr = Math.round(p.y);
+                addSmokePixel(gc, gr, p.isDarkerSlate, alpha);
+                if (p.wide) {
+                    addSmokePixel(gc + 1, gr, p.isDarkerSlate, alpha * 0.75);
+                }
+                if (lifeRatio > 0.25 && lifeRatio < 0.85) {
+                    addSmokePixel(gc, gr - 1, p.isDarkerSlate, alpha * 0.6);
+                }
+            }
+
+            for (const [key, signedAlpha] of fireworkSmokePixelMap.entries()) {
+                const r = Math.floor(key / cols);
+                const c = key % cols;
+                const rgb = signedAlpha > 0 ? '148, 163, 184' : '203, 213, 225';
+                ctx.fillStyle = `rgba(${rgb}, ${Math.abs(signedAlpha).toFixed(3)})`;
+                ctx.fillRect(c * pixelSize, r * pixelSize, pixelSize, pixelSize);
+            }
+        }
+
+        function updateAndDrawFirework() {
+            updateAndDrawFireworkSmoke();
+
+            if (!fireworkState.active) {
+                fireworkState.timer--;
+                if (fireworkState.timer <= 0) {
+                    startFirework();
+                }
+                return;
+            }
+
+            const pal = fireworkState.palette;
+
+            if (fireworkState.phase === 'rising') {
+                const prevX = fireworkState.x;
+                const prevY = fireworkState.y;
+
+                fireworkState.x += fireworkState.vx;
+                fireworkState.y += fireworkState.vy;
+                fireworkState.vx *= 1.018;
+
+                const steps = Math.max(1, Math.ceil(Math.hypot(fireworkState.x - prevX, fireworkState.y - prevY) * 2));
+                for (let i = 1; i <= steps; i++) {
+                    const t = i / steps;
+                    const tc = Math.round(prevX + (fireworkState.x - prevX) * t);
+                    const tr = Math.round(prevY + (fireworkState.y - prevY) * t);
+                    const last = fireworkState.stemTrail[fireworkState.stemTrail.length - 1];
+                    if (!last || last.c !== tc || last.r !== tr) {
+                        fireworkState.stemTrail.push({ c: tc, r: tr, alpha: 1.0 });
+                    }
+                }
+
+                if (
+                    checkFireworkCloudInteraction(false) ||
+                    fireworkState.y <= fireworkState.targetY ||
+                    fireworkState.x < 8 ||
+                    fireworkState.x >= cols - 8
+                ) {
+                    triggerFireworkBurst();
+                }
+            } else {
+                fireworkState.burstTimer++;
+                if (fireworkState.burstTimer <= 35) {
+                    checkFireworkSkeletonHit();
+                }
+            }
+
+            const isFadingOnly = (fireworkState.phase !== 'rising');
+            for (let i = fireworkState.stemTrail.length - 1; i >= 0; i--) {
+                fireworkState.stemTrail[i].alpha -= isFadingOnly ? 0.028 : 0.0072;
+                if (fireworkState.stemTrail[i].alpha <= 0) {
+                    fireworkState.stemTrail.splice(i, 1);
+                }
+            }
+
+            fireworkTrailPixelMap.clear();
+            const addTrailPixel = (c, r, a) => {
+                if (c < 0 || c >= cols || r < 0 || r >= rows || a <= 0.02) return;
+                const key = r * cols + c;
+                const prev = fireworkTrailPixelMap.get(key) || 0;
+                if (a > prev) fireworkTrailPixelMap.set(key, a);
+            };
+
+            const totalNodes = fireworkState.stemTrail.length;
+            for (let i = 0; i < totalNodes; i++) {
+                const pt = fireworkState.stemTrail[i];
+                const progress = (i + 1) / Math.max(1, totalNodes);
+                const strength = pt.alpha * (0.25 + 0.75 * progress);
+
+                addTrailPixel(pt.c, pt.r, strength * 0.46);
+                addTrailPixel(pt.c, pt.r - 1, strength * 0.36);
+                if (progress > 0.25) {
+                    addTrailPixel(pt.c, pt.r + 1, strength * 0.18);
+                    addTrailPixel(pt.c, pt.r - 2, strength * 0.14);
+                }
+            }
+
+            for (const [key, trailAlpha] of fireworkTrailPixelMap.entries()) {
+                const r = Math.floor(key / cols);
+                const c = key % cols;
+                ctx.fillStyle = `rgba(${pal.trailRgb}, ${trailAlpha.toFixed(3)})`;
+                ctx.fillRect(c * pixelSize, r * pixelSize, pixelSize, pixelSize);
+            }
+
+            if (fireworkState.phase === 'rising') {
+                const hc = Math.round(fireworkState.x);
+                const hr = Math.round(fireworkState.y);
+                ctx.fillStyle = pal.core;
+                if (hc >= 0 && hc < cols && hr >= 0 && hr < rows) {
+                    ctx.fillRect(hc * pixelSize, hr * pixelSize, pixelSize, pixelSize);
+                }
+                return;
+            }
+
+            if (fireworkState.burstTimer >= fireworkState.maxBurstTimer && fireworkState.stemTrail.length === 0) {
+                fireworkState.active = false;
+                fireworkState.timer = 600 + Math.floor(Math.random() * 840);
+                return;
+            }
+
+            let alpha = 1.0;
+            if (fireworkState.burstTimer > fireworkState.maxBurstTimer * 0.65) {
+                alpha = Math.max(0, 1 - (fireworkState.burstTimer - fireworkState.maxBurstTimer * 0.65) / (fireworkState.maxBurstTimer * 0.35));
+            }
+            if (alpha <= 0) return;
+
+            ctx.save();
+            ctx.globalAlpha = alpha;
+
+            const cx = Math.round(fireworkState.x);
+            const cy = Math.round(fireworkState.y);
+            const expandProgress = Math.min(1, fireworkState.burstTimer / 18);
+
+            const drawPix = (c, r, color) => {
+                if (c >= 0 && c < cols && r >= 0 && r < rows) {
+                    ctx.fillStyle = color;
+                    ctx.fillRect(c * pixelSize, r * pixelSize, pixelSize, pixelSize);
+                }
+            };
+
+            if (fireworkState.style === 0) {
+                for (let dy = -2; dy <= 2; dy++) {
+                    for (let dx = -2; dx <= 2; dx++) {
+                        if (Math.abs(dx) === 2 && Math.abs(dy) === 2) continue;
+                        drawPix(cx + dx, cy + dy, pal.main);
+                    }
+                }
+                for (let dy = -1; dy <= 1; dy++) {
+                    for (let dx = -1; dx <= 1; dx++) {
+                        const isDiag = (dx === -1 && dy === -1) || (dx === 0 && dy === 0) || (dx === 1 && dy === -1);
+                        drawPix(cx + dx, cy + dy, isDiag ? pal.mid : pal.tip);
+                    }
+                }
+
+                const maxRaySteps = Math.max(1, Math.round(5 * expandProgress));
+                const dirs = [
+                    { dx: 0, dy: -1, cardinal: true },
+                    { dx: 0, dy: 1, cardinal: true },
+                    { dx: -1, dy: 0, cardinal: true },
+                    { dx: 1, dy: 0, cardinal: true },
+                    { dx: -1, dy: -1, cardinal: false },
+                    { dx: 1, dy: -1, cardinal: false },
+                    { dx: -1, dy: 1, cardinal: false },
+                    { dx: 1, dy: 1, cardinal: false }
+                ];
+
+                for (const d of dirs) {
+                    for (let s = 3; s <= 2 + maxRaySteps; s++) {
+                        if (s === 3) continue;
+                        const rx = cx + d.dx * (d.cardinal ? s : Math.round(s * 0.8));
+                        const ry = cy + d.dy * (d.cardinal ? s : Math.round(s * 0.8));
+                        const isTip = (s === 2 + maxRaySteps);
+                        drawPix(rx, ry, isTip ? pal.tip : pal.main);
+                    }
+                }
+
+                if (expandProgress > 0.4) {
+                    for (const sp of fireworkState.sparks) {
+                        drawPix(sp.c, sp.r, pal.tip);
+                    }
+                }
+            } else {
+                for (const st of fireworkState.streamers) {
+                    const curLen = Math.max(2, Math.round(st.length * expandProgress));
+                    for (let step = 1; step <= curLen; step++) {
+                        const frac = step / st.length;
+                        const sx = cx + Math.round(Math.cos(st.angle) * step);
+                        const sy = cy + Math.round(Math.sin(st.angle) * step + (frac * frac * st.droop * step));
+                        const col = step <= 2 ? pal.core : (step === curLen ? pal.tip : pal.main);
+                        drawPix(sx, sy, col);
+                    }
+                }
+
+                if (expandProgress > 0.35) {
+                    for (const cr of fireworkState.crosses) {
+                        drawPix(cr.c, cr.r, pal.tip);
+                        drawPix(cr.c - 1, cr.r, pal.main);
+                        drawPix(cr.c + 1, cr.r, pal.main);
+                        drawPix(cr.c, cr.r - 1, pal.main);
+                        drawPix(cr.c, cr.r + 1, pal.main);
+                    }
+                }
+            }
+
+            ctx.restore();
+        }
+
+        // =========================================================================
+        // 10. SCENE INITIALIZATION, MAIN ANIMATION LOOP & UI CONTROLS
+        // =========================================================================
+        function initScene() {
+            initLeafGrid();
+            generateStars();
+            generateTrees();
+            rebuildSceneCache();
+            updateLeafFillRatio();
+            resetSkeletonCycle();
+            resetBooCycle();
+            resetHedgehog();
+            resetFirework();
+            resetClouds();
+        }
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            sceneCacheCanvas.width = canvas.width;
+            sceneCacheCanvas.height = canvas.height;
+            cols = Math.floor(canvas.width / pixelSize);
+            rows = Math.floor(canvas.height / pixelSize);
+            initScene();
+            updateLeafCount(config.leafCount * multiScreen.getLocalScreenCount());
+            multiScreen.broadcastState();
+            multiScreen.updateStatusUI();
+        }
+
+        function animate() {
+            ambientAirPhase += 0.008;
+            twinkleTime += 1;
+            updateLeafFillRatio();
+
+            // Clear screen to pure black
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 1. Sky: Twinkling stars, fireworks & moving moon
+            drawStars();
+            updateAndDrawFirework();
+            updateAndDrawMoon();
+
+            // 2. Weather: Storm clouds, sheet lightning & falling raindrops
+            updateAndDrawCloudsAndRain();
+
+            // 3. Cached Scene Layer: Flickering windows, trees, haunted house, pumpkins & settled leaves
+            drawTrees();
+            drawAccumulatedLeaves();
+
+            // 4. House & Surface Details: Front door peek, raindrop splashes & chimney smoke
+            updateAndDrawHauntedDoor();
+            updateAndDrawRainSplashes();
+            updateAndDrawChimneySmoke();
+
+            // 5. Ground Creatures: Boo ghost & trundling British hedgehog
+            updateAndDrawBoo();
+            updateAndDrawHedgehog();
+
+            // 6. Air Characters & Color-Batched Falling Autumn Leaves
+            updateAndDrawSkeletonAndPumpkins();
+            for (let i = 0; i < leaves.length; i++) {
+                const f = leaves[i];
+                f.update();
+                leafColorBuckets[f.colorIdx].push(f);
+            }
+            for (let cIdx = 0; cIdx < AUTUMN_LEAF_COLORS.length; cIdx++) {
+                const bucket = leafColorBuckets[cIdx];
+                if (bucket.length === 0) continue;
+                ctx.fillStyle = AUTUMN_LEAF_COLORS[cIdx];
+                for (let j = 0; j < bucket.length; j++) {
+                    const f = bucket[j];
+                    ctx.fillRect(f.x, f.y, pixelSize, pixelSize);
+                }
+                bucket.length = 0;
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        // Initialize canvas and bind resize listener
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        // UI Controls Handling
+        const uiOverlay = document.getElementById('ui-overlay');
+        const settingsPanel = document.getElementById('settings-panel');
+        const settingsBtn = document.getElementById('settings-btn');
+        const closeSettingsBtn = document.getElementById('close-settings');
+
+        settingsBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            settingsPanel.classList.toggle('hidden');
+        });
+
+        closeSettingsBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            settingsPanel.classList.add('hidden');
+        });
+
+        settingsPanel.addEventListener('click', (e) => {
+            e.stopPropagation();
+        });
+
+        // Sliders binding
+        const speedSlider = document.getElementById('speed-slider');
+        const speedVal = document.getElementById('speed-val');
+        speedSlider.addEventListener('input', (e) => {
+            config.fallSpeedMultiplier = parseFloat(e.target.value);
+            speedVal.innerText = config.fallSpeedMultiplier.toFixed(1) + 'x';
+        });
+
+        const leavesSlider = document.getElementById('leaves-slider');
+        const leavesVal = document.getElementById('leaves-val');
+        leavesSlider.addEventListener('input', (e) => {
+            config.leafCount = parseInt(e.target.value);
+            updateLeafCount(config.leafCount * multiScreen.getLocalScreenCount());
+            leavesVal.innerText = config.leafCount < 200 ? 'Low' : config.leafCount <= 400 ? 'Medium' : 'High';
+        });
+
+        const windSlider = document.getElementById('wind-slider');
+        const windVal = document.getElementById('wind-val');
+        windSlider.addEventListener('input', (e) => {
+            config.windMultiplier = parseFloat(e.target.value);
+            windVal.innerText = config.windMultiplier === 0 ? 'None' : config.windMultiplier < 1.0 ? 'Gentle' : config.windMultiplier <= 1.5 ? 'Normal' : 'Breezy';
+        });
+
+        const windStrengthSlider = document.getElementById('wind-strength-slider');
+        const windStrengthVal = document.getElementById('wind-strength-val');
+        const windStrengthLabels = ['None', 'Low', 'Medium', 'High', 'HURRICAIN'];
+        windStrengthSlider.addEventListener('input', (e) => {
+            config.windStrength = parseInt(e.target.value);
+            windStrengthVal.innerText = windStrengthLabels[config.windStrength] || 'None';
+        });
+
+        const windDirSlider = document.getElementById('wind-dir-slider');
+        const windDirVal = document.getElementById('wind-dir-val');
+        windDirSlider.addEventListener('input', (e) => {
+            config.windDirection = parseInt(e.target.value);
+            windDirVal.innerText = config.windDirection < 0 ? 'Left (West)' : config.windDirection > 0 ? 'Right (East)' : 'None';
+        });
+
+        const rainSpeedSlider = document.getElementById('rain-speed-slider');
+        const rainSpeedVal = document.getElementById('rain-speed-val');
+        rainSpeedSlider.addEventListener('input', (e) => {
+            config.rainSpeedMultiplier = parseFloat(e.target.value);
+            rainSpeedVal.innerText = config.rainSpeedMultiplier.toFixed(1) + 'x';
+        });
+
+        const rainDensitySlider = document.getElementById('rain-density-slider');
+        const rainDensityVal = document.getElementById('rain-density-val');
+        rainDensitySlider.addEventListener('input', (e) => {
+            config.rainDensityMultiplier = parseFloat(e.target.value);
+            rainDensityVal.innerText = config.rainDensityMultiplier === 0 ? 'None' : config.rainDensityMultiplier < 0.7 ? 'Low' : config.rainDensityMultiplier <= 1.3 ? 'Medium' : 'High';
+        });
+
+        const screenModeSlider = document.getElementById('screen-mode-slider');
+        const screenModeVal = document.getElementById('screen-mode-val');
+        screenModeSlider.addEventListener('input', (e) => {
+            config.forcedScreens = parseInt(e.target.value);
+            screenModeVal.innerText = config.forcedScreens === 0 ? 'Auto' : `${config.forcedScreens} Screen${config.forcedScreens > 1 ? 's' : ''}`;
+            initScene();
+            updateLeafCount(config.leafCount * multiScreen.getLocalScreenCount());
+            multiScreen.broadcastState();
+            multiScreen.updateStatusUI();
+        });
+
+        document.getElementById('clear-leaves-btn').addEventListener('click', () => {
+            initScene();
+        });
+
+        // Inactivity UI management (throttled to avoid redundant DOM work on continuous mousemove)
+        let inactivityTimer;
+        let lastUIActivityTime = 0;
+        function showUI() {
+            const now = performance.now();
+            if (now - lastUIActivityTime < 200 && uiOverlay.classList.contains('fade-in')) {
+                return;
+            }
+            lastUIActivityTime = now;
+
+            uiOverlay.classList.remove('fade-out');
+            uiOverlay.classList.add('fade-in');
+
+            clearTimeout(inactivityTimer);
+            inactivityTimer = setTimeout(() => {
+                if (settingsPanel.classList.contains('hidden')) {
+                    uiOverlay.classList.remove('fade-in');
+                    uiOverlay.classList.add('fade-out');
+                }
+            }, 5000);
+        }
+
+        window.addEventListener('mousemove', showUI, { passive: true });
+        window.addEventListener('mousedown', showUI, { passive: true });
+        window.addEventListener('keydown', showUI, { passive: true });
+        window.addEventListener('touchstart', showUI, { passive: true });
+
+        // Fullscreen button (gracefully handles iframe permissions policy restrictions)
+        document.getElementById('fullscreen-btn').addEventListener('click', (e) => {
+            e.stopPropagation();
+            const hideUIOverlay = () => {
+                settingsPanel.classList.add('hidden');
+                uiOverlay.classList.remove('fade-in');
+                uiOverlay.classList.add('fade-out');
+            };
+
+            try {
+                if (!document.fullscreenElement) {
+                    if (document.fullscreenEnabled && document.documentElement.requestFullscreen) {
+                        const req = document.documentElement.requestFullscreen();
+                        if (req && typeof req.catch === 'function') {
+                            req.catch(() => hideUIOverlay());
+                        }
+                    } else {
+                        hideUIOverlay();
+                    }
+                } else if (document.exitFullscreen) {
+                    const exit = document.exitFullscreen();
+                    if (exit && typeof exit.catch === 'function') {
+                        exit.catch(() => {});
+                    }
+                }
+            } catch (_) {
+                hideUIOverlay();
+            }
+        });
+
+        // Start loop
+        window.onload = function() {
+            animate();
+            inactivityTimer = setTimeout(() => {
+                if (settingsPanel.classList.contains('hidden')) {
+                    document.getElementById('ui-overlay').classList.remove('fade-in');
+                    document.getElementById('ui-overlay').classList.add('fade-out');
+                }
+            }, 5000);
+        };
+    </script>
+</body>
+</html>
