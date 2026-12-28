@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
@@ -209,6 +210,9 @@ namespace PixelScreensaverHost
                     _installDir,
                     CoreWebView2HostResourceAccessKind.Allow);
 
+                // Inject Windows Settings scene & rotation preferences for both fullscreen and tiny preview panes
+                await core.AddScriptToExecuteOnDocumentCreatedAsync(BuildHostConfigScript(_settings));
+
                 if (!_isPreview)
                 {
                     core.WebMessageReceived += OnWebMessageReceived;
@@ -260,7 +264,6 @@ namespace PixelScreensaverHost
             }
             catch (COMException comEx)
             {
-                // 0x8007139F (ERROR_INVALID_STATE) occurs if another process/integrity level holds the same UserDataFolder.
                 if (comEx.ErrorCode != unchecked((int)0x8007139F))
                 {
                     throw;
@@ -270,7 +273,6 @@ namespace PixelScreensaverHost
 
             if (!needsFallback || _closing || IsDisposed) return;
 
-            // Replace the WebView2 control cleanly and retry with an isolated per-process profile folder.
             RecreateWebViewControl();
 
             CoreWebView2Environment fallbackEnv =
@@ -295,10 +297,22 @@ namespace PixelScreensaverHost
             Controls.Add(_webView);
         }
 
+        private static string BuildHostConfigScript(HostSettings settings)
+        {
+            string mode = HostConfig.NormalizeRotationMode(settings.RotationMode);
+            string sceneId = HostConfig.NormalizeSceneId(settings.SelectedSceneId);
+            int interval = HostConfig.NormalizeRotationInterval(settings.RotationIntervalMinutes);
+
+            return string.Format(
+                CultureInfo.InvariantCulture,
+                "window.__PIXEL_SCENES_HOST__={{isWindowsHost:true,rotationMode:'{0}',selectedSceneId:'{1}',rotationIntervalMinutes:{2}}};",
+                mode,
+                sceneId,
+                interval);
+        }
+
         private static string BuildExitHookScript(bool exitOnMouseMove)
         {
-            // Exit on any key press immediately after a short 450ms launch grace period.
-            // When ExitOnMouseMove is false (default), mouse movement & clicks remain free for the HUD Controls.
             string script =
                 "(function(){" +
                 "var startMs=Date.now();" +
@@ -336,11 +350,29 @@ namespace PixelScreensaverHost
                 if (msg == "exit")
                 {
                     SafeExit();
+                    return;
+                }
+
+                // Two-way sync: persist Scene Selector & Rotation changes made inside the in-canvas Controls drawer
+                if (!string.IsNullOrEmpty(msg) && msg.StartsWith("sceneSettings|", StringComparison.Ordinal))
+                {
+                    string[] parts = msg.Split('|');
+                    if (parts.Length >= 4)
+                    {
+                        _settings.RotationMode = HostConfig.NormalizeRotationMode(parts[1]);
+                        _settings.SelectedSceneId = HostConfig.NormalizeSceneId(parts[2]);
+                        int parsedInterval;
+                        if (int.TryParse(parts[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedInterval))
+                        {
+                            _settings.RotationIntervalMinutes = HostConfig.NormalizeRotationInterval(parsedInterval);
+                        }
+                        HostConfig.SaveSettings(_settings);
+                    }
                 }
             }
             catch
             {
-                // Ignore non-string messages
+                // Ignore non-string or malformed messages
             }
         }
 

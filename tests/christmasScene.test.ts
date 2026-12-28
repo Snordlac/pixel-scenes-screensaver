@@ -12,9 +12,9 @@ import {
   canDropPresentAt,
   resolveSafePresentLanding,
   simulatePresentBottomRow,
-} from '../src/scene/characters.ts';
-import { ChristmasScene } from '../src/scene/christmasScene.ts';
-import { DEFAULT_USER_SETTINGS, SCENE_TUNING } from '../src/scene/config.ts';
+} from '../src/scenes/christmas/characters.ts';
+import { ChristmasScene } from '../src/scenes/christmas/christmasScene.ts';
+import { DEFAULT_USER_SETTINGS, SCENE_TUNING } from '../src/scenes/christmas/config.ts';
 import {
   DRIFT_ANIMAL_HEIGHT,
   DRIFT_ANIMAL_MAX_CLIP_SPAN,
@@ -26,7 +26,7 @@ import {
   getDriftAnimalWidth,
   isValidDriftAnimalSpot,
   pickDriftAnimalFrame,
-} from '../src/scene/driftAnimals.ts';
+} from '../src/scenes/shared/winter/driftAnimals.ts';
 import {
   DWARVEN_DOOR_CHANCE,
   DWARVEN_DOOR_COLORS,
@@ -38,9 +38,9 @@ import {
   getMountainColumnSpanAtRow,
   rasterizeMountain,
   type DistantMountainSpec,
-} from '../src/scene/mountains.ts';
-import { SkySystem } from '../src/scene/sky.ts';
-import { fillSnowDriftsToRatio, settleSnowPixel } from '../src/scene/snow.ts';
+} from '../src/scenes/shared/winter/mountains.ts';
+import { SkySystem } from '../src/scenes/shared/winter/sky.ts';
+import { fillSnowDriftsToRatio, settleSnowPixel } from '../src/scenes/shared/winter/snow.ts';
 import {
   createSnowDriftPattern,
   evaluateForegroundCrestYAt,
@@ -49,9 +49,13 @@ import {
   evaluateSnowDriftShadow,
   sampleSnowDriftColor,
   type SnowDriftPattern,
-} from '../src/scene/snowDrifts.ts';
-import { SANTA_COLORS, SANTA_SPRITE_FRAMES, SNOW_DRIFT_SHADES } from '../src/scene/sprites.ts';
-import { YETI_SPEECH_LINES, YetiSpeechDeck } from '../src/scene/yetiSpeech.ts';
+} from '../src/scenes/shared/winter/snowDrifts.ts';
+import {
+  SANTA_COLORS,
+  SANTA_SPRITE_FRAMES,
+  SNOW_DRIFT_SHADES,
+} from '../src/scenes/christmas/sprites.ts';
+import { YETI_SPEECH_LINES, YetiSpeechDeck } from '../src/scenes/christmas/yetiSpeech.ts';
 
 describe('Snow settling physics', () => {
   it('rolls diagonally down steep piles to create natural snowdrifts', () => {

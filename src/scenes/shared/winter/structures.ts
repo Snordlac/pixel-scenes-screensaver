@@ -2,24 +2,46 @@ import {
   pickWeightedZone,
   type DisplayLayout,
   type DisplayZone,
-} from '../engine/displayLayout.ts';
-import { randomChoice, randomInt, shuffledCopy } from '../engine/math.ts';
-import type { SceneGrid } from '../engine/sceneGrid.ts';
-import { drawGridPixel } from '../engine/spriteBaker.ts';
-import type { Footprint, GridCoord } from '../engine/types.ts';
-import type { EffectiveWindState } from '../engine/weather.ts';
-import { SCENE_TUNING, type ChristmasUserSettings } from './config.ts';
+} from '../../../engine/displayLayout.ts';
+import { randomChoice, randomInt, shuffledCopy } from '../../../engine/math.ts';
+import type { SceneGrid } from '../../../engine/sceneGrid.ts';
+import { drawGridPixel } from '../../../engine/spriteBaker.ts';
+import type { Footprint, GridCoord } from '../../../engine/types.ts';
+import type { EffectiveWindState } from '../../../engine/weather.ts';
+import { SHARED_WINTER_TUNING, type WinterWeatherSettings } from './config.ts';
 import {
+  BARE_WINTER_TREES,
   CABIN_COLORS,
   CABIN_SPRITE,
+  FROSTED_WINTER_TREES,
+  GREEN_WINTER_EVERGREENS,
   SNOWMAN_COLORS,
   SNOWMAN_SPRITE,
+  SNOWMAN_WINTER_COLORS,
   TREE_FOLIAGE_SHADES,
   TREE_ORNAMENT_STYLES,
   TREE_TEMPLATES,
   type OrnamentStyle,
+  type SnowmanPalette,
   type TreeTemplate,
+  type WinterTreeCategory,
+  type WinterTreeSpec,
 } from './sprites.ts';
+
+export type GroundStructureMode = 'christmas' | 'winter';
+
+export interface GroundStructureOptions {
+  /**
+   * `'christmas'`: decorated evergreen trees with twinkling baubles + 5-pixel star toppers,
+   * festive red snowman scarf.
+   * `'winter'`: balanced 1/3 mix of full bare trees, frosted broadleaf evergreens, and natural
+   * green conifer evergreens (zero ornaments/stars, capped at <= 25% of screen height),
+   * glacier-blue snowman scarf.
+   */
+  readonly mode?: GroundStructureMode;
+  /** Optional override for snowman scarf & hatband palette. */
+  readonly snowmanColors?: SnowmanPalette;
+}
 
 interface TwinklingBauble extends OrnamentStyle {
   r: number;
@@ -82,27 +104,29 @@ interface SmokePuff {
 }
 
 /**
- * Generates and animates all ground structures for the Christmas village:
- * - 1 Cozy Log Cabin with hearth-flickering windows & continuous rising chimney smoke
- * - 1 Guaranteed Winking Snowman per screen zone
- * - Procedural Christmas Trees (12 silhouettes, twinkling baubles, 5-pixel star toppers)
- *
- * Uses dirty-only SceneCache cell updates so static scenes cost near-zero CPU at 4K.
+ * Generates and animates all ground structures for both Christmas and Winter villages:
+ * - 1 Cozy Log Cabin with gentle deep-hearth windows, recurring cracked door & chimney smoke
+ * - 1 Guaranteed Winking Snowman per screen zone (with wind-reactive scarf flutter)
+ * - Christmas mode: Procedural decorated Christmas Trees (twinkling baubles & star toppers)
+ * - Winter mode: Balanced ~1/3 mix of full bare trees, frosted evergreens, and green conifer
+ *   evergreens (zero baubles/stars, automatically filtered to <= 25% of viewport height)
  */
 export class GroundStructureSystem {
   private pixelSize: number;
+  private readonly mode: GroundStructureMode;
+  private readonly snowmanColors: SnowmanPalette;
 
   private twinklingBaubles: TwinklingBauble[] = [];
   private cabinWindowPixels: CabinWindowPixel[] = [];
   private cabinDoor: CabinDoorState | null = null;
   private snowmen: SnowmanActor[] = [];
+  private placedWinterTrees: WinterTreeSpec[] = [];
   private hearthMasterPhase = Math.random() * Math.PI * 2;
 
   private smokeOrigin: { col: number; row: number } | null = null;
   private smokePuffs: SmokePuff[] = [];
   private smokeSpawnTimer = 0;
 
-  // Persistent buffer & color buckets reused each frame to eliminate smoke GC/string churn
   private readonly smokePixelBuffer = new Map<number, number>();
   private readonly smokeBuckets: number[][] = Array.from(
     { length: SMOKE_RGBA_LUT.length },
@@ -110,12 +134,24 @@ export class GroundStructureSystem {
   );
   private readonly smokeUsedBuckets: number[] = [];
 
-  constructor(pixelSize: number) {
+  constructor(pixelSize: number, options?: GroundStructureOptions) {
     this.pixelSize = pixelSize;
+    this.mode = options?.mode ?? 'christmas';
+    this.snowmanColors =
+      options?.snowmanColors ??
+      (this.mode === 'winter' ? SNOWMAN_WINTER_COLORS : SNOWMAN_COLORS);
   }
 
   public setPixelScale(pixelSize: number): void {
     this.pixelSize = pixelSize;
+  }
+
+  public getTwinklingBaubleCount(): number {
+    return this.twinklingBaubles.length;
+  }
+
+  public getPlacedWinterTrees(): readonly WinterTreeSpec[] {
+    return this.placedWinterTrees;
   }
 
   public generate(grid: SceneGrid, layout: DisplayLayout): void {
@@ -123,6 +159,7 @@ export class GroundStructureSystem {
     this.cabinWindowPixels = [];
     this.cabinDoor = null;
     this.snowmen = [];
+    this.placedWinterTrees = [];
     this.smokeOrigin = null;
     this.smokePuffs = [];
     this.smokeSpawnTimer = 0;
@@ -131,34 +168,40 @@ export class GroundStructureSystem {
 
     this.placeCabin(grid, layout, placedFootprints);
 
-    const fittingTemplates = TREE_TEMPLATES.filter(
+    if (this.mode === 'winter') {
+      this.generateWinterTrees(grid, layout, placedFootprints);
+      grid.refreshSurfaceLedges();
+      return;
+    }
+
+    const fittingEvergreens = TREE_TEMPLATES.filter(
       (t) => t.trunkRows + t.foliageWidths.length + 4 <= grid.rows,
     );
 
     for (const zone of layout.zones) {
-      // Scale tree+snowman count cleanly for narrow portrait vs 1080p vs ultrawide displays
       const scaledMin = Math.max(
         2,
-        Math.round(SCENE_TUNING.trees.minPerScreen * zone.widthScale),
+        Math.round(SHARED_WINTER_TUNING.trees.minPerScreen * zone.widthScale),
       );
       const scaledMax = Math.max(
         scaledMin,
-        Math.round(SCENE_TUNING.trees.maxPerScreen * zone.widthScale),
+        Math.round(SHARED_WINTER_TUNING.trees.maxPerScreen * zone.widthScale),
       );
       const targetObjects = randomInt(scaledMin, scaledMax);
-      const templateOrder = shuffledCopy(fittingTemplates);
+      const templateOrder = shuffledCopy(fittingEvergreens);
 
       let placedOnZone = this.placeSnowman(grid, zone, placedFootprints) ? 1 : 0;
-      if (fittingTemplates.length === 0) continue;
+      if (fittingEvergreens.length === 0) continue;
 
       let attempts = 0;
 
       while (placedOnZone < targetObjects && attempts < 240) {
         attempts++;
+
         const template =
           attempts <= templateOrder.length
             ? templateOrder[placedOnZone % templateOrder.length]!
-            : randomChoice(fittingTemplates);
+            : randomChoice(fittingEvergreens);
 
         const maxHalfW = Math.floor((Math.max(...template.foliageWidths) + 2) / 2);
         const minCol = zone.safeStartCol + maxHalfW + 1;
@@ -176,7 +219,7 @@ export class GroundStructureSystem {
           start: centerCol - maxHalfW - 1,
           end: centerCol + maxHalfW + 1,
         });
-        this.buildTree(grid, centerCol, template);
+        this.buildEvergreenTree(grid, centerCol, template);
         placedOnZone++;
       }
     }
@@ -188,7 +231,6 @@ export class GroundStructureSystem {
     return this.cabinDoor !== null && this.cabinDoor.phase !== 'closed';
   }
 
-  /** Immediately triggers the Cozy Cabin Door warm-light easter egg at any point in the scene. */
   public triggerCabinDoor(): string {
     if (!this.cabinDoor) return 'No cabin placed on current viewport';
     if (this.cabinDoor.phase !== 'closed') return 'Cabin door is already open';
@@ -198,15 +240,14 @@ export class GroundStructureSystem {
     return 'Cabin door cracked open (hearth light!)';
   }
 
-  /** Updates twinkling baubles, gentle deep-hearth cabin windows, cabin door, snowman winks, and smoke. */
   public step(
     grid: SceneGrid,
     twinkleTime: number,
     ambientAirPhase: number,
-    settings: ChristmasUserSettings,
+    settings: WinterWeatherSettings,
     effectiveWind: EffectiveWindState,
   ): void {
-    // 1. Twinkling Christmas tree lights (dirty-only cache update)
+    // 1. Twinkling Christmas tree lights (empty in Winter mode -> zero work)
     for (const b of this.twinklingBaubles) {
       const wave = Math.sin(twinkleTime * b.speed + b.phase);
       const nextColor =
@@ -217,7 +258,7 @@ export class GroundStructureSystem {
       }
     }
 
-    // 2. Gentle deep-hearth yellow-tinted cabin window glow (calm, slow, warm — never blazing)
+    // 2. Gentle deep-hearth yellow-tinted cabin window glow
     const masterT = twinkleTime * 0.012 + this.hearthMasterPhase;
     const masterGlow =
       Math.sin(masterT) * 0.62 +
@@ -229,14 +270,14 @@ export class GroundStructureSystem {
       const wave = masterGlow * 0.72 + Math.sin(localT) * 0.28;
       const nextColor =
         wave > 0.74
-          ? '#fce8a6' // Rare quiet warm cream-yellow highlight
+          ? '#fce8a6'
           : wave > 0.32
-            ? '#f8df8c' // Gentle bright yellow swell
+            ? '#f8df8c'
             : wave < -0.78
-              ? '#d8b14a' // Brief subtle muted yellow-amber dip
+              ? '#d8b14a'
               : wave < -0.36
-                ? '#e6c25c' // Soft warm dip
-                : '#f2d472'; // Cosy yellow-tinted steady base glow
+                ? '#e6c25c'
+                : '#f2d472';
 
       if (nextColor !== wp.lastColor) {
         wp.lastColor = nextColor;
@@ -244,7 +285,7 @@ export class GroundStructureSystem {
       }
     }
 
-    // 3. Cozy Cabin Door Easter Egg state machine (active throughout the entire scene)
+    // 3. Cozy Cabin Door Easter Egg state machine
     this.stepCabinDoor();
 
     // 4. Snowman periodic single-pixel eye wink
@@ -254,9 +295,10 @@ export class GroundStructureSystem {
         sm.winkSide = Math.random() < 0.7 ? 'right' : 'left';
         sm.timer = sm.winking ? randomInt(60, 85) : randomInt(420, 899);
       }
-      const leftColor = sm.winking && sm.winkSide === 'left' ? SNOWMAN_COLORS.W : SNOWMAN_COLORS.C;
+      const leftColor =
+        sm.winking && sm.winkSide === 'left' ? this.snowmanColors.W : this.snowmanColors.C;
       const rightColor =
-        sm.winking && sm.winkSide === 'right' ? SNOWMAN_COLORS.W : SNOWMAN_COLORS.C;
+        sm.winking && sm.winkSide === 'right' ? this.snowmanColors.W : this.snowmanColors.C;
       grid.updateStructureColor(sm.leftEye.r, sm.leftEye.c, leftColor);
       grid.updateStructureColor(sm.rightEye.r, sm.rightEye.c, rightColor);
     }
@@ -265,7 +307,6 @@ export class GroundStructureSystem {
     this.stepChimneySmoke(ambientAirPhase, settings, effectiveWind);
   }
 
-  /** Renders dynamic foreground structure accents: cracked cabin door hearth spill & windy scarf flutter. */
   public renderStructureOverlays(
     ctx: CanvasRenderingContext2D,
     grid: SceneGrid,
@@ -333,11 +374,11 @@ export class GroundStructureSystem {
 
   private stepChimneySmoke(
     ambientAirPhase: number,
-    settings: ChristmasUserSettings,
+    settings: WinterWeatherSettings,
     effectiveWind: EffectiveWindState,
   ): void {
     if (!this.smokeOrigin) return;
-    const cfg = SCENE_TUNING.smoke;
+    const cfg = SHARED_WINTER_TUNING.smoke;
 
     if (--this.smokeSpawnTimer <= 0) {
       this.smokeSpawnTimer = cfg.spawnMinFrames + Math.floor(Math.random() * cfg.spawnRangeFrames);
@@ -383,7 +424,6 @@ export class GroundStructureSystem {
     const cabinH = CABIN_SPRITE.length;
     const halfW = Math.floor(cabinW / 2);
 
-    // Prefer wider zones when available, falling back cleanly to any monitor zone that fits
     const wideZones = layout.zones.filter((z) => z.safeEndCol - z.safeStartCol >= cabinW + 8);
     const chosenZone =
       wideZones.length > 0
@@ -404,7 +444,7 @@ export class GroundStructureSystem {
       originCol: leftCol + 6,
       originRow: topRow + 10,
       phase: 'closed',
-      timer: randomInt(1200, 2400), // ~20–40s until first gentle door crack
+      timer: randomInt(1200, 2400),
     };
 
     const windowRhythms = {
@@ -463,7 +503,7 @@ export class GroundStructureSystem {
     const leftCol = chosenCol - halfW;
     const topRow = grid.rows - smH;
 
-    grid.stampSprite(SNOWMAN_SPRITE, SNOWMAN_COLORS, leftCol, topRow, { snowyBaseRows: 2 });
+    grid.stampSprite(SNOWMAN_SPRITE, this.snowmanColors, leftCol, topRow, { snowyBaseRows: 2 });
 
     this.snowmen.push({
       leftEye: { r: topRow + 5, c: leftCol + 6 },
@@ -482,7 +522,149 @@ export class GroundStructureSystem {
     return true;
   }
 
-  private buildTree(grid: SceneGrid, centerCol: number, baseTemplate: TreeTemplate): void {
+  private generateWinterTrees(
+    grid: SceneGrid,
+    layout: DisplayLayout,
+    placedFootprints: Footprint[],
+  ): void {
+    // Enforce <= 25% of screen height dynamically across all resolutions and pixel scales
+    const maxTreeRows = Math.floor(grid.rows * SHARED_WINTER_TUNING.trees.maxHeightRatio);
+    const fitsHeight = (spec: WinterTreeSpec): boolean =>
+      spec.sprite.length <= maxTreeRows && spec.sprite.length + 2 <= grid.rows;
+
+    const poolsByCategory: Record<WinterTreeCategory, readonly WinterTreeSpec[]> = {
+      bare: BARE_WINTER_TREES.filter(fitsHeight),
+      frosted: FROSTED_WINTER_TREES.filter(fitsHeight),
+      evergreen: GREEN_WINTER_EVERGREENS.filter(fitsHeight),
+    };
+
+    const availableCategories = (['bare', 'frosted', 'evergreen'] as const).filter(
+      (cat) => poolsByCategory[cat].length > 0,
+    );
+
+    for (const zone of layout.zones) {
+      const scaledMin = Math.max(
+        2,
+        Math.round(SHARED_WINTER_TUNING.trees.winterMinPerScreen * zone.widthScale),
+      );
+      const scaledMax = Math.max(
+        scaledMin,
+        Math.round(SHARED_WINTER_TUNING.trees.winterMaxPerScreen * zone.widthScale),
+      );
+      const targetObjects = randomInt(scaledMin, scaledMax);
+
+      let placedOnZone = this.placeSnowman(grid, zone, placedFootprints) ? 1 : 0;
+      if (availableCategories.length === 0) continue;
+
+      // Balanced ~1/3 Bare, ~1/3 Frosted, ~1/3 Green round-robin deck with shuffled per-category variants
+      let categoryDeck = shuffledCopy(availableCategories);
+      let categoryIdx = 0;
+      const variantDecks: Record<WinterTreeCategory, WinterTreeSpec[]> = {
+        bare: shuffledCopy(poolsByCategory.bare),
+        frosted: shuffledCopy(poolsByCategory.frosted),
+        evergreen: shuffledCopy(poolsByCategory.evergreen),
+      };
+      const variantCursor: Record<WinterTreeCategory, number> = {
+        bare: 0,
+        frosted: 0,
+        evergreen: 0,
+      };
+
+      const nextVariantFor = (cat: WinterTreeCategory): WinterTreeSpec => {
+        const deck = variantDecks[cat];
+        let idx = variantCursor[cat];
+        if (idx >= deck.length) {
+          variantDecks[cat] = shuffledCopy(poolsByCategory[cat]);
+          idx = 0;
+        }
+        variantCursor[cat] = idx + 1;
+        return variantDecks[cat][idx]!;
+      };
+
+      let attempts = 0;
+      let currentSpec: WinterTreeSpec | null = null;
+      let failedPlacementsForSpec = 0;
+      const usedIdsInZone = new Set<string>();
+
+      while (placedOnZone < targetObjects && attempts < 300) {
+        attempts++;
+
+        if (currentSpec === null) {
+          if (categoryIdx >= categoryDeck.length) {
+            categoryDeck = shuffledCopy(availableCategories);
+            categoryIdx = 0;
+          }
+          const nextCat = categoryDeck[categoryIdx++]!;
+          currentSpec = nextVariantFor(nextCat);
+          failedPlacementsForSpec = 0;
+        }
+
+        if (this.tryPlaceWinterTree(grid, zone, currentSpec, placedFootprints)) {
+          usedIdsInZone.add(currentSpec.id);
+          placedOnZone++;
+          currentSpec = null;
+          failedPlacementsForSpec = 0;
+          continue;
+        }
+
+        failedPlacementsForSpec++;
+        // If a wide tall tree couldn't find space after several tries, try another variant from same category
+        if (failedPlacementsForSpec >= 18) {
+          const prevSpec: WinterTreeSpec = currentSpec;
+          const prevWidth = prevSpec.sprite[0]?.length ?? 0;
+          const sameCatPool = poolsByCategory[prevSpec.category];
+          const narrowerUnused = sameCatPool.filter(
+            (s) => (s.sprite[0]?.length ?? 0) < prevWidth && !usedIdsInZone.has(s.id),
+          );
+          const narrowerAny = sameCatPool.filter((s) => (s.sprite[0]?.length ?? 0) < prevWidth);
+          currentSpec =
+            narrowerUnused.length > 0
+              ? randomChoice(narrowerUnused)
+              : narrowerAny.length > 0
+                ? randomChoice(narrowerAny)
+                : nextVariantFor(prevSpec.category);
+          failedPlacementsForSpec = 0;
+        }
+      }
+    }
+  }
+
+  private tryPlaceWinterTree(
+    grid: SceneGrid,
+    zone: DisplayZone,
+    spec: WinterTreeSpec,
+    placedFootprints: Footprint[],
+  ): boolean {
+    const w = spec.sprite[0]?.length ?? 0;
+    const h = spec.sprite.length;
+    if (w === 0 || h === 0 || grid.rows <= h + 2) return false;
+
+    const halfW = Math.floor(w / 2);
+    const minCol = zone.safeStartCol + halfW + 1;
+    const maxCol = zone.safeEndCol - halfW - 2;
+    if (maxCol <= minCol) return false;
+
+    const centerCol = randomInt(minCol, maxCol);
+    const overlaps = placedFootprints.some(
+      (t) => Math.abs(t.col - centerCol) < t.halfWidth + halfW + 4,
+    );
+    if (overlaps) return false;
+
+    const leftCol = centerCol - halfW;
+    const topRow = grid.rows - h;
+    grid.stampSprite(spec.sprite, spec.colors, leftCol, topRow, { snowyBaseRows: 2 });
+
+    this.placedWinterTrees.push(spec);
+    placedFootprints.push({ col: centerCol, halfWidth: halfW });
+    grid.occupiedIntervals.push({ start: leftCol - 1, end: leftCol + w });
+    return true;
+  }
+
+  private buildEvergreenTree(
+    grid: SceneGrid,
+    centerCol: number,
+    baseTemplate: TreeTemplate,
+  ): void {
     const foliageWidths = [...baseTemplate.foliageWidths];
     if (
       foliageWidths.length > 8 &&
@@ -526,8 +708,8 @@ export class GroundStructureSystem {
       }
     }
 
-    // 3. Ornaments & Twinkling Lights
-    const { minBaubleDensity, maxBaubleDensity, twinkleFraction } = SCENE_TUNING.trees;
+    // 3. Christmas Ornaments & Twinkling Lights
+    const { minBaubleDensity, maxBaubleDensity, twinkleFraction } = SHARED_WINTER_TUNING.trees;
     const baubleDensity = minBaubleDensity + Math.random() * (maxBaubleDensity - minBaubleDensity);
     const targetOrnaments = Math.max(2, Math.round(foliageCoords.length * baubleDensity));
     const colorOffset = Math.floor(Math.random() * TREE_ORNAMENT_STYLES.length);
@@ -589,13 +771,13 @@ export class GroundStructureSystem {
     if (--door.timer <= 0) {
       if (door.phase === 'opening') {
         door.phase = 'open';
-        door.timer = randomInt(165, 240); // ~2.7–4s warm golden peek
+        door.timer = randomInt(165, 240);
       } else if (door.phase === 'open') {
         door.phase = 'closing';
         door.timer = 20;
       } else {
         door.phase = 'closed';
-        door.timer = randomInt(1800, 3600); // ~30–60s throughout the entire scene
+        door.timer = randomInt(1800, 3600);
       }
     }
   }
@@ -615,7 +797,6 @@ export class GroundStructureSystem {
     const warmCore = hearthPulse > 0.92 ? '#f8df8c' : '#f2d472';
     const warmEdge = '#e4bf5a';
 
-    // Helper: on the bottom snowy base row (ry === 3), let snowdrifts banked in front catch a warm glow
     const drawDoorCell = (c: number, r: number, color: string, isBaseRow: boolean): void => {
       if (isBaseRow && grid.getAccumulation(r, c) !== null) {
         drawGridPixel(
@@ -633,7 +814,6 @@ export class GroundStructureSystem {
     };
 
     if (door.phase === 'opening' || door.phase === 'closing') {
-      // Narrow vertical crack of gentle warm hearth light along the left edge of the door
       for (let ry = 0; ry < 4; ry++) {
         const isBase = ry === 3;
         const isEdge = ry === 0 || ry === 3;
@@ -646,20 +826,17 @@ export class GroundStructureSystem {
         drawGridPixel(ctx, dc + 3, dr + 3, '#fbbf24', ps, grid.cols, grid.rows);
       }
 
-      // Subtle warm glow on the porch step / snow right beneath the crack
       drawGridPixel(ctx, dc, dr + 4, 'rgba(248, 223, 140, 0.26)', ps, grid.cols, grid.rows);
       drawGridPixel(ctx, dc - 1, dr + 4, 'rgba(242, 212, 114, 0.14)', ps, grid.cols, grid.rows);
       return;
     }
 
-    // Open: door swung slightly ajar, warm yellow hearth light filling the doorway & spilling onto porch snow
     for (let ry = 0; ry < 4; ry++) {
       const isBase = ry === 3;
       const col0 = ry === 0 ? warmEdge : warmCore;
       const col1 = ry === 0 || ry === 3 ? warmEdge : '#f5da7d';
       drawDoorCell(dc, dr + ry, col0, isBase);
       drawDoorCell(dc + 1, dr + ry, col1, isBase);
-      // Swung wooden door edge
       drawDoorCell(dc + 2, dr + ry, '#451f0c', isBase);
       drawDoorCell(dc + 3, dr + ry, '#381909', isBase);
     }
@@ -667,14 +844,21 @@ export class GroundStructureSystem {
       drawGridPixel(ctx, dc + 2, dr + 3, '#eab308', ps, grid.cols, grid.rows);
     }
 
-    // Gentle translucent golden hearth light spill onto porch step & snow banked outside
     const spillAlphaMain = (0.32 * hearthPulse).toFixed(3);
     const spillAlphaSoft = (0.18 * hearthPulse).toFixed(3);
     drawGridPixel(ctx, dc, dr + 4, `rgba(250, 226, 130, ${spillAlphaMain})`, ps, grid.cols, grid.rows);
     drawGridPixel(ctx, dc + 1, dr + 4, `rgba(250, 226, 130, ${spillAlphaMain})`, ps, grid.cols, grid.rows);
     drawGridPixel(ctx, dc - 1, dr + 4, `rgba(242, 212, 114, ${spillAlphaSoft})`, ps, grid.cols, grid.rows);
     drawGridPixel(ctx, dc + 2, dr + 4, `rgba(242, 212, 114, ${spillAlphaSoft})`, ps, grid.cols, grid.rows);
-    drawGridPixel(ctx, dc - 2, dr + 4, `rgba(235, 198, 95, ${(0.1 * hearthPulse).toFixed(3)})`, ps, grid.cols, grid.rows);
+    drawGridPixel(
+      ctx,
+      dc - 2,
+      dr + 4,
+      `rgba(235, 198, 95, ${(0.1 * hearthPulse).toFixed(3)})`,
+      ps,
+      grid.cols,
+      grid.rows,
+    );
   }
 
   private renderSnowmanScarfFlutter(
@@ -698,13 +882,12 @@ export class GroundStructureSystem {
       const lift1 = wave > 0.35 ? -1 : 0;
       const lift2 = wave < -0.25 ? 1 : wave > 0.55 ? -1 : 0;
 
-      // Subtle 2-pixel (or 3-pixel in blizzard) festive red scarf tail streaming downwind
-      drawGridPixel(ctx, anchorCol, sm.neckRow + lift1, SNOWMAN_COLORS.R, ps, grid.cols, grid.rows);
+      drawGridPixel(ctx, anchorCol, sm.neckRow + lift1, this.snowmanColors.R, ps, grid.cols, grid.rows);
       drawGridPixel(
         ctx,
         anchorCol + dir,
         sm.neckRow + lift2,
-        SNOWMAN_COLORS.r,
+        this.snowmanColors.r,
         ps,
         grid.cols,
         grid.rows,
@@ -714,7 +897,7 @@ export class GroundStructureSystem {
           ctx,
           anchorCol + dir * 2,
           sm.neckRow + (wave > 0 ? -1 : 0),
-          SNOWMAN_COLORS.R,
+          this.snowmanColors.R,
           ps,
           grid.cols,
           grid.rows,

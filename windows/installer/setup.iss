@@ -35,6 +35,15 @@
 #ifndef DefaultMultiMonitorMode
   #define DefaultMultiMonitorMode "span"
 #endif
+#ifndef DefaultRotationMode
+  #define DefaultRotationMode "auto-date"
+#endif
+#ifndef DefaultSceneId
+  #define DefaultSceneId "winter"
+#endif
+#ifndef DefaultRotationIntervalMinutes
+  #define DefaultRotationIntervalMinutes "10"
+#endif
 
 [Setup]
 AppId={{{#AppIdGuid}}
@@ -87,6 +96,9 @@ Root: HKLM; Subkey: "Software\{#RegistryKey}"; ValueType: string; ValueName: "Ve
 ; Default per-user host settings (preserve existing choices on upgrades)
 Root: HKCU; Subkey: "Software\{#RegistryKey}"; ValueType: dword; ValueName: "ExitOnMouseMove"; ValueData: "{#DefaultExitOnMouseMove}"; Flags: createvalueifdoesntexist uninsdeletekey
 Root: HKCU; Subkey: "Software\{#RegistryKey}"; ValueType: string; ValueName: "MultiMonitorMode"; ValueData: "{#DefaultMultiMonitorMode}"; Flags: createvalueifdoesntexist
+Root: HKCU; Subkey: "Software\{#RegistryKey}"; ValueType: string; ValueName: "RotationMode"; ValueData: "{#DefaultRotationMode}"; Flags: createvalueifdoesntexist
+Root: HKCU; Subkey: "Software\{#RegistryKey}"; ValueType: string; ValueName: "SelectedSceneId"; ValueData: "{#DefaultSceneId}"; Flags: createvalueifdoesntexist
+Root: HKCU; Subkey: "Software\{#RegistryKey}"; ValueType: dword; ValueName: "RotationIntervalMinutes"; ValueData: "{#DefaultRotationIntervalMinutes}"; Flags: createvalueifdoesntexist
 ; Optional: set as active Windows screensaver right away
 Root: HKCU; Subkey: "Control Panel\Desktop"; ValueType: string; ValueName: "SCRNSAVE.EXE"; ValueData: "{sys}\{#ScrBaseName}.scr"; Tasks: activatesaver
 Root: HKCU; Subkey: "Control Panel\Desktop"; ValueType: string; ValueName: "ScreenSaveActive"; ValueData: "1"; Tasks: activatesaver

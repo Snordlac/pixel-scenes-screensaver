@@ -4,11 +4,18 @@ A living backlog of shipped milestones, improvements, and multi-scene plans for 
 
 ---
 
-## Up Next (Unified Multi-Scene & Polish)
+## Up Next (Polish & Additional Seasonal Scenes)
 
-- [ ] **Unified Multi-Scene Foundation & Scene Selector (`src/scenes/`):** Organize scenes under `src/scenes/<season>/`, extract shared falling-particle physics, and add a **Scene Selector & Rotation** control (specific scene, timed/reset rotation, or Auto by Season/Date) in Controls and Windows Settings.
-- [ ] **More Distinguishable Small Stars (`src/scene/sky.ts`):** Make the smaller stars more distinguishable from the falling snow.
+- [ ] **More Distinguishable Small Stars (`src/scenes/shared/winter/sky.ts`):** Make the smaller stars more distinguishable from the falling snow.
 - [ ] **Optional Retro Audio / Ambience Toggle (Muted by Default):** Gentle lo-fi wind/hearth crackle or 90s chime toggle (strictly off by default for screensaver safety).
+
+---
+
+## Shipped in v1.6.0 (Multi-Scene Engine, Pixel Winter & Swooping Great Horned White Owl)
+
+- [x] **Unified Multi-Scene Engine & `SceneRegistry` (`src/engine/sceneRegistry.ts`, `src/engine/sceneController.ts`, `src/engine/multiSceneStore.ts`, `src/engine/fallingParticles.ts`, `src/engine/hostBridge.ts`):** Refactored `src/scene/` into `src/scenes/shared/winter/`, `src/scenes/christmas/`, and `src/scenes/winter/`; extracted shared falling-particle & wake physics; added unified v2 persistence with automatic `pixel_christmas_settings_v1` migration; and wired cross-scene `SceneSweepTransition` transitions.
+- [x] **Scene Selector & Rotation in Controls & Windows Settings (`src/ui/hudShell.ts`, `src/ui/devPanel.ts`, `windows/host/HostConfig.cs`, `windows/host/SettingsForm.cs`, `windows/host/ScreensaverForm.cs`, `windows/installer/setup.iss`):** Added live Scene Selector & Rotation (**Auto by Date** default: Christmas Dec 1 – Jan 6, Winter rest of year; **Fixed Scene**; **Rotate on 85% Reset**; **Timed Rotation** `5/10/15/30` min) with two-way sync between in-canvas Controls and Windows `.scr` Settings (`/c`, `/s`, `/p`, Registry).
+- [x] **Pixel Winter (`src/scenes/winter/`):** Non-Christmas arctic winter scene featuring icy-cyan/violet aurora, distant mountains (+ Dwarven door), cozy log cabin, glacier-blue scarf snowmen, a balanced 15-tree winter forest (5 bare winter trees, 5 frosted broadleaf evergreens, and 5 natural green conifer evergreens — zero baubles/stars, `<= 25%` viewport height), an **11-frame Great Horned White Owl** with smooth swoop-dives, wide pull-up flares (stirring falling snow), and fluid 8-frame climbing wingbeats, a trotting **Winter Red Fox** & noble **Woodland Stag** (with frosty breath puffs), and 7 non-holiday drift-peeking critters (including blue-scarf Polar Bear Cub).
 
 ---
 
@@ -16,7 +23,6 @@ A living backlog of shipped milestones, improvements, and multi-scene plans for 
 
 Each scene shares the `src/engine/` + `src/ui/hudShell.ts` + `windows/` foundation (see `FORKING_GUIDE.md`):
 
-- [ ] **Pixel Winter (`src/scenes/winter/`):** Generic non-Christmas winter scene — aurora, moon, distant mountains, snowfall, cabin, snowmen, bare/evergreen pines without baubles, plus winter wildlife (e.g. snowy owl, red fox, deer).
 - [ ] **Pixel Autumn (`src/scenes/autumn/`):** Official formal refactor of `archive/pixel-autumn-reference.html` (autumn trees, haunted house + peeking door, flying skeleton + jack-o'-lanterns, Boo ghost, British hedgehog, rain clouds + sheet lightning, UK Fireworks Night).
 - [ ] **Pixel Spring (`src/scenes/spring/`):** Cherry blossom & petal drift, April showers + pixel rainbows, blooming trees, butterflies/songbirds, rising sunrise/twilight sky.
 - [ ] **Pixel Summer (`src/scenes/summer/`):** Warm starry night, glowing fireflies, heat lightning/summer showers, shooting stars, firefly jars or campfire sparks, nocturnal wildlife.

@@ -1,8 +1,8 @@
-import { pickWeightedZone, type DisplayLayout } from '../engine/displayLayout.ts';
-import { clamp, randomInt } from '../engine/math.ts';
-import type { MultiScreenManager } from '../engine/multiScreen.ts';
-import { drawGridPixel } from '../engine/spriteBaker.ts';
-import { SCENE_TUNING } from './config.ts';
+import { pickWeightedZone, type DisplayLayout } from '../../../engine/displayLayout.ts';
+import { clamp, randomInt } from '../../../engine/math.ts';
+import type { MultiScreenManager } from '../../../engine/multiScreen.ts';
+import { drawGridPixel } from '../../../engine/spriteBaker.ts';
+import { SHARED_WINTER_TUNING } from './config.ts';
 import {
   bakeMountainsCanvas,
   createMountainOcclusionMask,
@@ -15,7 +15,8 @@ import {
   AURORA_RIBBONS,
   SHOOTING_STAR_HEAD,
   SHOOTING_STAR_PALETTES,
-  type BakedChristmasSprites,
+  type AuroraRibbon,
+  type BakedWinterSkySprites,
   type ShootingStarPalette,
 } from './sprites.ts';
 
@@ -51,33 +52,39 @@ interface BurstTendril {
   nodes: { c: number; r: number }[];
 }
 
-const AURORA_ALPHA_STEPS = SCENE_TUNING.aurora.alphaSteps;
+interface CompiledAuroraPalette {
+  readonly ribbons: readonly AuroraRibbon[];
+  readonly ribbonColorIndices: readonly (readonly number[])[];
+  readonly rgbaLut: readonly string[];
+}
+
+const AURORA_ALPHA_STEPS = SHARED_WINTER_TUNING.aurora.alphaSteps;
 const AURORA_ALPHA_STRIDE = AURORA_ALPHA_STEPS + 1;
 
-// Deduplicate Aurora RGB strings and precompute static rgba(...) lookup table once at load
-const AURORA_UNIQUE_RGBS: string[] = [];
-const AURORA_RIBBON_COLOR_INDICES: readonly (readonly number[])[] = AURORA_RIBBONS.map((ribbon) =>
-  ribbon.colors.map((rgb) => {
-    let idx = AURORA_UNIQUE_RGBS.indexOf(rgb);
-    if (idx < 0) {
-      idx = AURORA_UNIQUE_RGBS.length;
-      AURORA_UNIQUE_RGBS.push(rgb);
-    }
-    return idx;
-  }),
-);
+function compileAuroraPalette(ribbons: readonly AuroraRibbon[]): CompiledAuroraPalette {
+  const uniqueRgbs: string[] = [];
+  const ribbonColorIndices = ribbons.map((ribbon) =>
+    ribbon.colors.map((rgb) => {
+      let idx = uniqueRgbs.indexOf(rgb);
+      if (idx < 0) {
+        idx = uniqueRgbs.length;
+        uniqueRgbs.push(rgb);
+      }
+      return idx;
+    }),
+  );
 
-const AURORA_RGBA_LUT: readonly string[] = (() => {
-  const lut: string[] = new Array<string>(AURORA_UNIQUE_RGBS.length * AURORA_ALPHA_STRIDE);
-  for (let cIdx = 0; cIdx < AURORA_UNIQUE_RGBS.length; cIdx++) {
-    const rgb = AURORA_UNIQUE_RGBS[cIdx]!;
+  const rgbaLut = new Array<string>(uniqueRgbs.length * AURORA_ALPHA_STRIDE);
+  for (let cIdx = 0; cIdx < uniqueRgbs.length; cIdx++) {
+    const rgb = uniqueRgbs[cIdx]!;
     for (let step = 0; step <= AURORA_ALPHA_STEPS; step++) {
       const alpha = step / AURORA_ALPHA_STEPS;
-      lut[cIdx * AURORA_ALPHA_STRIDE + step] = `rgba(${rgb}, ${alpha.toFixed(3)})`;
+      rgbaLut[cIdx * AURORA_ALPHA_STRIDE + step] = `rgba(${rgb}, ${alpha.toFixed(3)})`;
     }
   }
-  return lut;
-})();
+
+  return { ribbons, ribbonColorIndices, rgbaLut };
+}
 
 const TRAIL_ALPHA_STEPS = 32;
 const SHOOTING_STAR_TRAIL_LUTS: readonly (readonly string[])[] = SHOOTING_STAR_PALETTES.map(
@@ -97,16 +104,24 @@ const PINPRICK_COLORS: readonly string[] = [
   '#2d3748', // 5: cool dim
 ];
 
+export interface SkySystemOptions {
+  /** Aurora ribbon palette configuration (defaults to classic emerald/cyan/violet `AURORA_RIBBONS`). */
+  readonly auroraRibbons?: readonly AuroraRibbon[];
+}
+
 /**
- * Manages all celestial sky layers:
- * - Undulating Aurora Borealis curtains (zero per-frame Map allocation)
+ * Shared celestial night-sky system (used by both Pixel Christmas and Pixel Winter):
+ * - Subtle pinprick starfield (upper half, strictly masked behind mountains)
+ * - Undulating Aurora Borealis curtains with scene-customizable color ribbons
  * - 5-pixel twinkling yellow cross stars
  * - Multi-screen synchronized drifting Pixel Moon (pre-baked canvas)
  * - Shooting stars with feathered ribbon trails, terminal bursts & tendrils
+ * - Distant snow-capped mountains (+ rare 10% micro Dwarven door & Alpine switchbacks)
  */
 export class SkySystem {
   private pixelSize: number;
-  private sprites: BakedChristmasSprites | null;
+  private sprites: BakedWinterSkySprites | null;
+  private readonly aurora: CompiledAuroraPalette;
 
   private stars: Star[] = [];
   private pinprickStars: PinprickStar[] = [];
@@ -141,10 +156,7 @@ export class SkySystem {
   private auroraAlphaStepsBuf = new Uint8Array(0);
   private auroraColorIdxBuf = new Uint8Array(0);
   private auroraDirtyKeys = new Int32Array(0);
-  private readonly auroraBuckets: number[][] = Array.from(
-    { length: AURORA_RGBA_LUT.length },
-    () => [],
-  );
+  private readonly auroraBuckets: number[][];
   private readonly auroraUsedBuckets: number[] = [];
   private readonly pinprickBuckets: PinprickStar[][] = Array.from(
     { length: PINPRICK_COLORS.length },
@@ -157,12 +169,18 @@ export class SkySystem {
   );
   private readonly trailUsedBuckets: number[] = [];
 
-  constructor(pixelSize: number, sprites: BakedChristmasSprites | null) {
+  constructor(
+    pixelSize: number,
+    sprites: BakedWinterSkySprites | null,
+    options?: SkySystemOptions,
+  ) {
     this.pixelSize = pixelSize;
     this.sprites = sprites;
+    this.aurora = compileAuroraPalette(options?.auroraRibbons ?? AURORA_RIBBONS);
+    this.auroraBuckets = Array.from({ length: this.aurora.rgbaLut.length }, () => []);
   }
 
-  public setPixelScale(pixelSize: number, sprites: BakedChristmasSprites | null): void {
+  public setPixelScale(pixelSize: number, sprites: BakedWinterSkySprites | null): void {
     this.pixelSize = pixelSize;
     this.sprites = sprites;
   }
@@ -175,11 +193,6 @@ export class SkySystem {
     return this.starActive;
   }
 
-  /**
-   * Immediately launches a shooting star for preview/testing.
-   * When `targetBurst` is provided, aims a ~45-frame arc to burst right at that coordinate
-   * (used to reliably preview the Santa sleigh-shake easter egg).
-   */
   public triggerShootingStar(
     layout: DisplayLayout,
     targetBurst?: { x: number; y: number },
@@ -206,7 +219,6 @@ export class SkySystem {
     const clampedTargetX = Math.max(12, Math.min(cols - 12, targetBurst.x));
     const clampedTargetY = Math.max(5, Math.min(Math.floor(rows * 0.5), targetBurst.y));
 
-    // Approach from whichever side has more runway
     const fromRight = clampedTargetX < cols - 48;
     const startX = fromRight
       ? Math.min(cols - 8, clampedTargetX + 38)
@@ -216,7 +228,6 @@ export class SkySystem {
     this.starX = startX;
     this.starY = startY;
     this.starVx = (clampedTargetX - startX) / flightSteps;
-    // Solve y(N) = y0 + N*vy + 0.5*g*N*(N-1) => vy = (targetY - startY)/N - 0.5*g*(N-1)
     this.starVy = (clampedTargetY - startY) / flightSteps - 0.5 * gravity * (flightSteps - 1);
     this.starGravity = gravity;
     this.starSteps = 0;
@@ -234,17 +245,14 @@ export class SkySystem {
     this.stars = [];
     this.pinprickStars = [];
 
-    // Generate distant nighttime mountains FIRST so all stars strictly avoid forming on,
-    // between the edges of, or below any mountain silhouette.
     this.mountainSpecs = generateDistantMountainSpecs(cols, rows, layout);
     this.mountainsCanvas = bakeMountainsCanvas(this.mountainSpecs, cols, rows, this.pixelSize);
     const mountainMask = createMountainOcclusionMask(this.mountainSpecs);
 
-    // Cap the entire starry sky strictly to the upper half of the screen.
-    const maxStarRowExclusive = Math.floor(rows * SCENE_TUNING.stars.maxPinprickRowRatio);
+    const maxStarRowExclusive = Math.floor(rows * SHARED_WINTER_TUNING.stars.maxPinprickRowRatio);
     const maxCrossCenterRow = Math.min(
       maxStarRowExclusive - 2,
-      Math.floor(rows * SCENE_TUNING.stars.maxSkyRowRatio),
+      Math.floor(rows * SHARED_WINTER_TUNING.stars.maxSkyRowRatio),
     );
     const maxPinRow = maxStarRowExclusive - 1;
 
@@ -254,12 +262,14 @@ export class SkySystem {
       const spanCols = endCol - startCol;
       if (spanCols < 10) continue;
 
-      // Scale star counts proportionally for narrow portrait vs standard vs ultrawide screens
       if (maxCrossCenterRow >= 3) {
-        const minStars = Math.max(2, Math.round(SCENE_TUNING.stars.minPerScreen * zone.widthScale));
+        const minStars = Math.max(
+          2,
+          Math.round(SHARED_WINTER_TUNING.stars.minPerScreen * zone.widthScale),
+        );
         const maxStars = Math.max(
           minStars,
-          Math.round(SCENE_TUNING.stars.maxPerScreen * zone.widthScale),
+          Math.round(SHARED_WINTER_TUNING.stars.maxPerScreen * zone.widthScale),
         );
         const targetCount = randomInt(minStars, maxStars);
         let placed = 0;
@@ -270,7 +280,6 @@ export class SkySystem {
           const c = startCol + 2 + Math.floor(Math.random() * Math.max(1, spanCols - 4));
           const r = 3 + Math.floor(Math.random() * Math.max(1, maxCrossCenterRow - 2));
 
-          // Keep the entire 5-pixel cross + a 1-cell breathing margin strictly clear of mountains
           if (mountainMask.isOccluded(c, r, 2, 2)) continue;
 
           const tooClose = this.stars.some(
@@ -288,7 +297,6 @@ export class SkySystem {
         }
       }
 
-      // Subtle sprinkle of tiny 1-pixel distant background stars strictly in the open upper-half sky
       if (maxPinRow >= 1) {
         const pinMin = Math.max(6, Math.round(14 * zone.widthScale));
         const pinMax = Math.max(pinMin + 2, Math.round(24 * zone.widthScale));
@@ -341,10 +349,6 @@ export class SkySystem {
     return this.mountainSpecs.some((m) => m.hasDwarvenDoor);
   }
 
-  /**
-   * Toggles the faint Dwarven door on 1 eligible distant mountain for Dev Panel preview,
-   * re-baking the off-screen mountains canvas in place without resetting snow or structures.
-   */
   public toggleDwarvenDoor(layout: DisplayLayout): string {
     if (this.mountainSpecs.length === 0) {
       return 'No distant mountains on current viewport';
@@ -387,7 +391,7 @@ export class SkySystem {
   }
 
   public resetShootingStar(): void {
-    const cfg = SCENE_TUNING.shootingStar;
+    const cfg = SHARED_WINTER_TUNING.shootingStar;
     this.starActive = false;
     this.starFadingOnly = false;
     this.starTrail = [];
@@ -401,7 +405,7 @@ export class SkySystem {
     multiScreen: MultiScreenManager,
     onShootingStarBurst?: (burstX: number, burstY: number) => void,
   ): void {
-    this.auroraPhase += SCENE_TUNING.aurora.phaseStep;
+    this.auroraPhase += SHARED_WINTER_TUNING.aurora.phaseStep;
     this.stepMoon(layout.cols, multiScreen);
     this.stepShootingStar(layout, onShootingStarBurst);
   }
@@ -467,10 +471,10 @@ export class SkySystem {
         totalCols += w.cols;
       }
       const globalCol =
-        ((Date.now() * SCENE_TUNING.moon.multiScreenSpeed) % (totalCols + 18)) - 16;
+        ((Date.now() * SHARED_WINTER_TUNING.moon.multiScreenSpeed) % (totalCols + 18)) - 16;
       this.currentMoonBaseCol = Math.floor(globalCol - myColOffset);
     } else {
-      this.moonColFloat += SCENE_TUNING.moon.speedColsPerFrame;
+      this.moonColFloat += SHARED_WINTER_TUNING.moon.speedColsPerFrame;
       if (this.moonColFloat > cols + 2) this.moonColFloat = -16;
       this.currentMoonBaseCol = Math.floor(this.moonColFloat);
     }
@@ -481,7 +485,7 @@ export class SkySystem {
     ctx.drawImage(
       this.sprites.moon,
       this.currentMoonBaseCol * this.pixelSize,
-      SCENE_TUNING.moon.row * this.pixelSize,
+      SHARED_WINTER_TUNING.moon.row * this.pixelSize,
     );
   }
 
@@ -496,7 +500,7 @@ export class SkySystem {
   private renderAurora(ctx: CanvasRenderingContext2D, cols: number, rows: number): void {
     if (rows < 18 || cols < 20) return;
 
-    const maxAuroraRow = Math.floor(rows * SCENE_TUNING.aurora.maxSkyRowRatio);
+    const maxAuroraRow = Math.floor(rows * SHARED_WINTER_TUNING.aurora.maxSkyRowRatio);
     const requiredCells = (maxAuroraRow + 2) * cols;
     this.ensureAuroraBuffers(requiredCells);
 
@@ -509,9 +513,9 @@ export class SkySystem {
     const dirtyKeys = this.auroraDirtyKeys;
     let dirtyCount = 0;
 
-    for (let idx = 0; idx < AURORA_RIBBONS.length; idx++) {
-      const ribbon = AURORA_RIBBONS[idx]!;
-      const colorIndices = AURORA_RIBBON_COLOR_INDICES[idx]!;
+    for (let idx = 0; idx < this.aurora.ribbons.length; idx++) {
+      const ribbon = this.aurora.ribbons[idx]!;
+      const colorIndices = this.aurora.ribbonColorIndices[idx]!;
       const numRibbonColors = colorIndices.length;
       const centerRow = Math.max(6, Math.floor(rows * ribbon.baseRowRatio));
       const intensity = ribbon.baseIntensity * globalBreath;
@@ -591,7 +595,7 @@ export class SkySystem {
       const key = dirtyKeys[i]!;
       const step = alphaBuf[key]!;
       const cIdx = colorBuf[key]!;
-      alphaBuf[key] = 0; // Reset cleanly for next frame
+      alphaBuf[key] = 0;
 
       const bucketId = cIdx * AURORA_ALPHA_STRIDE + step;
       const bucket = buckets[bucketId]!;
@@ -605,7 +609,7 @@ export class SkySystem {
     for (let u = 0; u < usedBuckets.length; u++) {
       const bucketId = usedBuckets[u]!;
       const bucket = buckets[bucketId]!;
-      ctx.fillStyle = AURORA_RGBA_LUT[bucketId]!;
+      ctx.fillStyle = this.aurora.rgbaLut[bucketId]!;
       for (let i = 0; i < bucket.length; i++) {
         const key = bucket[i]!;
         const c = key % cols;
@@ -671,7 +675,6 @@ export class SkySystem {
     this.starPaletteIdx = nextIdx;
     this.starPalette = SHOOTING_STAR_PALETTES[nextIdx]!;
 
-    // Pick a display zone proportionally so every monitor in multi-screen arrays gets balanced stars
     const zone = pickWeightedZone(layout);
     const rightToLeft = Math.random() < 0.75;
     const dir = rightToLeft ? -1 : 1;
@@ -807,13 +810,13 @@ export class SkySystem {
     if (
       this.starTrail.length === 0 &&
       this.tendrils.length === 0 &&
-      this.burstTimer >= SCENE_TUNING.shootingStar.maxBurstFrames
+      this.burstTimer >= SHARED_WINTER_TUNING.shootingStar.maxBurstFrames
     ) {
       this.starActive = false;
       this.starFadingOnly = false;
       this.starTimer =
-        SCENE_TUNING.shootingStar.repeatDelayMin +
-        Math.floor(Math.random() * SCENE_TUNING.shootingStar.repeatDelayRange);
+        SHARED_WINTER_TUNING.shootingStar.repeatDelayMin +
+        Math.floor(Math.random() * SHARED_WINTER_TUNING.shootingStar.repeatDelayRange);
     }
   }
 
@@ -822,9 +825,9 @@ export class SkySystem {
 
     const ps = this.pixelSize;
     const palette = this.starPalette;
-    const trailLut = SHOOTING_STAR_TRAIL_LUTS[Math.max(0, this.starPaletteIdx)] ?? SHOOTING_STAR_TRAIL_LUTS[0]!;
+    const trailLut =
+      SHOOTING_STAR_TRAIL_LUTS[Math.max(0, this.starPaletteIdx)] ?? SHOOTING_STAR_TRAIL_LUTS[0]!;
 
-    // 1. Feathered ribbon trail batched by quantized alpha LUT (zero string allocations)
     this.trailPixelBuffer.clear();
     const addTrail = (c: number, r: number, a: number): void => {
       if (c < 0 || c >= cols || r < 0 || r >= rows || a <= 0.02) return;
@@ -868,7 +871,6 @@ export class SkySystem {
     }
     this.trailUsedBuckets.length = 0;
 
-    // 2. Pre-baked 9x9 star head while flying
     if (!this.starFadingOnly) {
       const half = Math.floor(SHOOTING_STAR_HEAD.length / 2);
       const bakedHead = this.sprites?.shootingStarHeads[this.starPaletteIdx];
@@ -882,7 +884,6 @@ export class SkySystem {
       return;
     }
 
-    // 3. Terminal pop & outward-curling tendrils
     const headColors = palette.head;
     if (this.burstTimer <= 12) {
       const p = this.burstTimer;

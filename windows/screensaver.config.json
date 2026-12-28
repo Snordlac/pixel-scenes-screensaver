@@ -5,9 +5,12 @@
   "registryKey": "PixelScenes",
   "virtualHost": "pixelscenes.local",
   "publisher": "Pixel Scenes",
-  "description": "Retro 90s pixel-art screensaver collection with WebView2 multi-monitor & 4K support.",
+  "description": "Retro 90s pixel-art multi-scene screensaver (Pixel Christmas & Pixel Winter) with WebView2 multi-monitor & 4K support.",
   "defaultExitOnMouseMove": false,
   "defaultMultiMonitorMode": "span",
+  "defaultRotationMode": "auto-date",
+  "defaultSceneId": "winter",
+  "defaultRotationIntervalMinutes": 10,
   "defaultTimeoutSeconds": 300,
   "accentHex": "#38bdf8",
   "iconPreset": "christmas"

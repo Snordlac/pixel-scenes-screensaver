@@ -1,16 +1,16 @@
-import { isSpanNearBezel, type DisplayLayout } from '../engine/displayLayout.ts';
-import { clamp, randomChoice, randomInt } from '../engine/math.ts';
+import { isSpanNearBezel, type DisplayLayout } from '../../engine/displayLayout.ts';
+import { clamp, randomChoice, randomInt } from '../../engine/math.ts';
 import {
   bakeMidnightRpgSpeechBubble,
   computeSpeechBubblePlacement,
   renderMidnightRpgSpeechBubble,
   type SpeechBubblePlacement,
-} from '../engine/pixelSpeech.ts';
-import type { SceneGrid } from '../engine/sceneGrid.ts';
-import type { ColorPalette } from '../engine/types.ts';
-import type { EffectiveWindState } from '../engine/weather.ts';
+} from '../../engine/pixelSpeech.ts';
+import type { SceneGrid } from '../../engine/sceneGrid.ts';
+import type { ColorPalette, ParticleWakeZone } from '../../engine/types.ts';
+import type { EffectiveWindState } from '../../engine/weather.ts';
+import { sampleSnowDriftColor, type SnowDriftPattern } from '../shared/winter/snowDrifts.ts';
 import { SCENE_TUNING, type ChristmasUserSettings } from './config.ts';
-import { sampleSnowDriftColor, type SnowDriftPattern } from './snowDrifts.ts';
 import {
   PRESENT_PALETTES,
   PRESENT_SPRITE,
@@ -39,17 +39,12 @@ export interface SafePresentLanding {
   readonly bottomRow: number;
 }
 
-export interface SantaWakeInfo {
-  active: boolean;
+export interface SantaWakeInfo extends ParticleWakeZone {
   flightId: number;
-  colFloat: number;
-  widthCols: number;
-  centerRow: number;
 }
 
 /**
- * Pure simulation helper (ported from the Autumn fork's pumpkin landing check):
- * determines which bottom row a 9x9 present dropped at `centerCol` would rest on.
+ * Pure simulation helper: determines which bottom row a 9x9 present dropped at `centerCol` would rest on.
  */
 export function simulatePresentBottomRow(
   grid: SceneGrid,
@@ -102,7 +97,6 @@ export function canDropPresentAt(
     return false;
   }
 
-  // Keep landed presents off physical monitor bezel seams on spanned multi-monitor setups
   if (layout && isSpanNearBezel(layout, centerCol, halfW, 1)) {
     return false;
   }
@@ -126,9 +120,7 @@ export function canDropPresentAt(
 }
 
 /**
- * Resolves a guaranteed safe, grounded, bezel-clear landing spot for a falling present
- * without ever teleporting it upward into mid-air over an uncovered structure or splitting a bezel.
- * Searches the exact landing column first, then gentle +/-1..3 col nudges along adjacent snow.
+ * Resolves a guaranteed safe, grounded, bezel-clear landing spot for a falling present.
  */
 export function resolveSafePresentLanding(
   grid: SceneGrid,
@@ -141,10 +133,7 @@ export function resolveSafePresentLanding(
   const pWidth = PRESENT_SPRITE[0]?.length ?? 9;
   const halfW = Math.floor(pWidth / 2);
 
-  const offsets =
-    preferredDir < 0
-      ? [0, -1, 1, -2, 2, -3, 3]
-      : [0, 1, -1, 2, -2, 3, -3];
+  const offsets = preferredDir < 0 ? [0, -1, 1, -2, 2, -3, 3] : [0, 1, -1, 2, -2, 3, -3];
 
   for (const offset of offsets) {
     const col = centerCol + offset;
@@ -168,7 +157,6 @@ export function resolveSafePresentLanding(
 
     if (finalBottom - pHeight + 1 < 4) continue;
 
-    // Require genuine structure clearance at the natural snow/ground level (never teleport upward)
     const highestStructure = grid.getHighestStructureRowInSpan(col - halfW - 1, col + halfW + 1);
     if (highestStructure < Infinity) {
       const ambientSnowRow = grid.getAmbientGroundLineRow();
@@ -184,7 +172,7 @@ export function resolveSafePresentLanding(
 }
 
 /**
- * Manages animated seasonal characters:
+ * Manages animated Christmas characters:
  * - Santa & Rudolph sleigh flyover + safe present drops + Shooting Star shake easter egg
  * - SkiFree Abominable Snowman (Yeti) walking across the live O(1) snowdrift heightmap
  */
@@ -192,7 +180,6 @@ export class CharacterSystem {
   private pixelSize: number;
   private sprites: BakedChristmasSprites | null;
 
-  // Santa & presents state
   private santaActive = false;
   private santaColFloat = -82;
   private santaBaseRow = 6;
@@ -203,7 +190,6 @@ export class CharacterSystem {
   private dropQueue: number[] = [];
   private fallingPresents: FallingPresent[] = [];
 
-  // SkiFree Yeti state
   private yetiActive = false;
   private yetiAppearancesThisCycle = 0;
   private yetiTargetFillRatios: [number, number] = [0.18, 0.42];
@@ -242,10 +228,14 @@ export class CharacterSystem {
     const spriteH = SANTA_SPRITE_FRAMES[0]?.length ?? 26;
     return {
       active: this.santaActive,
+      wakeId: this.santaFlightsThisCycle,
       flightId: this.santaFlightsThisCycle,
       colFloat: this.santaColFloat,
       widthCols: spriteW,
       centerRow: this.santaBaseRow + bob + Math.floor(spriteH / 2),
+      pushDir: 1,
+      verticalReachRows: 16,
+      intensity: 1.0,
     };
   }
 
@@ -273,7 +263,6 @@ export class CharacterSystem {
     };
   }
 
-  /** Predicts Santa's sleigh center coordinate `framesAhead` ticks from now (for aiming star easter egg). */
   public predictSantaTarget(framesAhead: number): { x: number; y: number } | null {
     if (!this.santaActive) return null;
     const futureCol = this.santaColFloat + SCENE_TUNING.santa.speed * framesAhead;
@@ -284,10 +273,6 @@ export class CharacterSystem {
     };
   }
 
-  /**
-   * Immediately launches Santa & Rudolph (bypassing cycle limit & timer).
-   * If already mid-flight, queues an extra safe present drop ahead of his sleigh.
-   */
   public triggerSanta(grid: SceneGrid, layout?: DisplayLayout, startAtCol?: number): string {
     if (grid.cols < 30) return 'Viewport too narrow for Santa';
 
@@ -322,10 +307,6 @@ export class CharacterSystem {
       : 'Santa launched';
   }
 
-  /**
-   * Immediately triggers a SkiFree Yeti walk-in (bypassing cycle limit & cooldown).
-   * If the Yeti is already on screen, cycles to the next Christmas joke or song lyric!
-   */
   public triggerYeti(grid: SceneGrid, layout?: DisplayLayout): string {
     if (this.yetiActive) {
       this.assignNextYetiSpeech();
@@ -352,7 +333,6 @@ export class CharacterSystem {
     return started ? `Yeti walking in (${this.yetiSide})` : 'Snow too deep for Yeti headroom';
   }
 
-  /** Easter egg: if a shooting star bursts near Santa, shake his sleigh & spill 3 presents off-screen. */
   public handleShootingStarBurst(burstX: number, burstY: number, cols: number): void {
     if (!this.santaActive) return;
 
@@ -543,7 +523,6 @@ export class CharacterSystem {
     const leftCol = centerCol - Math.floor(pW / 2);
     const topRow = bottomRow - pH + 1;
 
-    // Backfill only tiny local drift dips directly under the box base (<= 4 rows) so it sits flush
     const maxBackfillRow = Math.min(grid.rows - 1, bottomRow + 4);
     for (let c = centerCol - 3; c <= centerCol + 3; c++) {
       if (c < 0 || c >= grid.cols) continue;
@@ -646,7 +625,6 @@ export class CharacterSystem {
           );
           const candidateFloat = clamp(p.colFloat + horizontalStep, minAllowed, maxAllowed);
           const candidateCol = Math.round(candidateFloat);
-          // Prevent wind drift from pushing a landable present onto a physical monitor bezel seam
           if (!layout || !isSpanNearBezel(layout, candidateCol, halfW, 1)) {
             p.colFloat = candidateFloat;
             p.col = candidateCol;
@@ -742,7 +720,6 @@ export class CharacterSystem {
     const firstZone = layout?.zones[0];
     const lastZone = layout?.zones[layout.zones.length - 1];
 
-    // Clamp walk-in depth safely inside the outermost monitor zone so Yeti never stops on a bezel seam
     const maxLeftMargin = firstZone ? Math.max(4, firstZone.safeEndCol - spriteW - 2) : 14;
     const maxRightMargin = lastZone
       ? Math.max(4, grid.cols - lastZone.safeStartCol - spriteW - 2)
@@ -882,8 +859,6 @@ export class CharacterSystem {
     if (!this.yetiSpeechEntry) return null;
 
     const ps = this.pixelSize;
-    // Head sits slightly right-of-left in the unflipped 29-col sprite (cols 7..17 -> center 13),
-    // and mirrored when entering from the right (cols 11..21 -> center 16).
     const headCenterOffsetCols = this.yetiSide === 'left' ? 13 : 16;
     const speakerAnchorX = (leftCol + headCenterOffsetCols) * ps;
     const speakerHeadTopY = (topRow + 2) * ps;
@@ -940,7 +915,6 @@ export class CharacterSystem {
       return;
     }
 
-    // Direct draw fallback (used in headless/Node unit tests without DOM canvas creation)
     renderMidnightRpgSpeechBubble(ctx, placement, state.alpha);
   }
 }

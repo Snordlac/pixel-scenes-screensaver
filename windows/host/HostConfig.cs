@@ -9,11 +9,17 @@ namespace PixelScreensaverHost
     {
         public bool ExitOnMouseMove;
         public string MultiMonitorMode;
+        public string RotationMode;
+        public string SelectedSceneId;
+        public int RotationIntervalMinutes;
 
         public HostSettings()
         {
             ExitOnMouseMove = BuildMetadata.DefaultExitOnMouseMove;
             MultiMonitorMode = BuildMetadata.DefaultMultiMonitorMode;
+            RotationMode = HostConfig.NormalizeRotationMode(BuildMetadata.DefaultRotationMode);
+            SelectedSceneId = HostConfig.NormalizeSceneId(BuildMetadata.DefaultSceneId);
+            RotationIntervalMinutes = HostConfig.NormalizeRotationInterval(BuildMetadata.DefaultRotationIntervalMinutes);
         }
     }
 
@@ -29,9 +35,47 @@ namespace PixelScreensaverHost
             return "Software\\" + BuildMetadata.RegistryKey;
         }
 
+        public static string NormalizeRotationMode(string raw)
+        {
+            if (string.IsNullOrEmpty(raw)) return "auto-date";
+            string normalized = raw.Trim().ToLowerInvariant();
+            if (normalized == "auto-date" || normalized == "fixed" || normalized == "on-reset" || normalized == "timed")
+            {
+                return normalized;
+            }
+            return "auto-date";
+        }
+
+        public static string NormalizeSceneId(string raw)
+        {
+            if (string.IsNullOrEmpty(raw)) return "winter";
+            string normalized = raw.Trim().ToLowerInvariant();
+            if (normalized == "christmas" || normalized == "winter")
+            {
+                return normalized;
+            }
+            return "winter";
+        }
+
+        public static int NormalizeRotationInterval(int raw)
+        {
+            int[] allowed = new int[] { 5, 10, 15, 30 };
+            int best = 10;
+            int bestDist = int.MaxValue;
+            for (int i = 0; i < allowed.Length; i++)
+            {
+                int dist = Math.Abs(allowed[i] - raw);
+                if (dist < bestDist)
+                {
+                    bestDist = dist;
+                    best = allowed[i];
+                }
+            }
+            return best;
+        }
+
         public static string ResolveInstallDir()
         {
-            // 1. Portable / local staging check: if index.html and WebView2 DLL sit right next to .scr
             string exeDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
             if (!string.IsNullOrEmpty(exeDir))
             {
@@ -42,21 +86,18 @@ namespace PixelScreensaverHost
                 }
             }
 
-            // 2. Per-machine install path written by Inno Setup (HKLM)
             string hklmDir = ReadInstallDirFromRoot(Registry.LocalMachine, GetMachineRegPath());
             if (!string.IsNullOrEmpty(hklmDir) && Directory.Exists(hklmDir))
             {
                 return hklmDir;
             }
 
-            // 3. Per-user install path fallback (HKCU)
             string hkcuDir = ReadInstallDirFromRoot(Registry.CurrentUser, GetUserRegPath());
             if (!string.IsNullOrEmpty(hkcuDir) && Directory.Exists(hkcuDir))
             {
                 return hkcuDir;
             }
 
-            // 4. Standard Program Files fallback
             string pfDir = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
                 BuildMetadata.AppName);
@@ -141,6 +182,24 @@ namespace PixelScreensaverHost
                                 settings.MultiMonitorMode = mode;
                             }
                         }
+
+                        object rotVal = key.GetValue("RotationMode");
+                        if (rotVal != null)
+                        {
+                            settings.RotationMode = NormalizeRotationMode(rotVal.ToString());
+                        }
+
+                        object sceneVal = key.GetValue("SelectedSceneId");
+                        if (sceneVal != null)
+                        {
+                            settings.SelectedSceneId = NormalizeSceneId(sceneVal.ToString());
+                        }
+
+                        object intervalVal = key.GetValue("RotationIntervalMinutes");
+                        if (intervalVal is int)
+                        {
+                            settings.RotationIntervalMinutes = NormalizeRotationInterval((int)intervalVal);
+                        }
                     }
                 }
             }
@@ -161,6 +220,9 @@ namespace PixelScreensaverHost
                     {
                         key.SetValue("ExitOnMouseMove", settings.ExitOnMouseMove ? 1 : 0, RegistryValueKind.DWord);
                         key.SetValue("MultiMonitorMode", settings.MultiMonitorMode == "primary" ? "primary" : "span", RegistryValueKind.String);
+                        key.SetValue("RotationMode", NormalizeRotationMode(settings.RotationMode), RegistryValueKind.String);
+                        key.SetValue("SelectedSceneId", NormalizeSceneId(settings.SelectedSceneId), RegistryValueKind.String);
+                        key.SetValue("RotationIntervalMinutes", NormalizeRotationInterval(settings.RotationIntervalMinutes), RegistryValueKind.DWord);
                     }
                 }
             }

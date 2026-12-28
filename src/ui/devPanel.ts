@@ -13,15 +13,11 @@ export interface DevPanelCallbacks {
 
 /**
  * Season-agnostic collapsible Dev & Event Preview dock.
- * - Hidden by default (zero impact on normal screensaver playback)
- * - 100% mouse-driven for WebView2 Web Screensaver safety (no keyboard required)
- * - Stays visible independently while the main HUD fades out, so you can
- *   trigger events and inspect telemetry against an unobstructed canvas
- * - Polling timer runs ONLY while the panel is open
+ * Supports live `setProvider(...)` hot-swapping when switching between seasonal scenes.
  */
 export class DevPanelController {
   private readonly hostEl: HTMLDivElement;
-  private readonly provider: DevToolsProvider;
+  private provider: DevToolsProvider;
   private readonly callbacks: DevPanelCallbacks;
 
   private open = false;
@@ -30,11 +26,14 @@ export class DevPanelController {
 
   private fpsEl!: HTMLSpanElement;
   private gridEl!: HTMLSpanElement;
+  private fillLabelEl!: HTMLSpanElement;
   private fillEl!: HTMLSpanElement;
   private badgesEl!: HTMLDivElement;
+  private actionsGridEl!: HTMLDivElement;
   private feedbackEl!: HTMLDivElement;
   private ffBtnEl!: HTMLButtonElement;
   private pauseBtnEl!: HTMLButtonElement;
+  private clearBtnEl!: HTMLButtonElement;
   private zonesBtnEl!: HTMLButtonElement | null;
 
   constructor(
@@ -54,8 +53,22 @@ export class DevPanelController {
     this.buildMarkup();
     mountRoot.appendChild(this.hostEl);
 
-    this.bindEvents();
+    this.bindStaticEvents();
+    this.mountActionButtons();
     this.updateViewportSuppression();
+  }
+
+  /** Hot-swaps the active scene's Event Preview actions & telemetry provider without closing the dock. */
+  public setProvider(nextProvider: DevToolsProvider): void {
+    this.provider = nextProvider;
+    this.fillLabelEl.textContent = this.provider.fillLabel ?? 'Fill';
+    this.clearBtnEl.title =
+      this.provider.resetTooltip ?? 'Reset accumulation and regenerate scene';
+    this.mountActionButtons();
+    this.updateViewportSuppression();
+    if (this.open) {
+      this.refreshTelemetry();
+    }
   }
 
   public isOpen(): boolean {
@@ -122,7 +135,8 @@ export class DevPanelController {
     this.ffBtnEl.classList.toggle('dev-btn-active', snap.speedMultiplier > 1);
     const ffLabel = this.ffBtnEl.querySelector('.dev-btn-label');
     if (ffLabel) {
-      ffLabel.textContent = snap.speedMultiplier > 1 ? `Speed: ${snap.speedMultiplier}×` : 'Fast-Fwd 5×';
+      ffLabel.textContent =
+        snap.speedMultiplier > 1 ? `Speed: ${snap.speedMultiplier}×` : 'Fast-Fwd 5×';
     }
 
     this.pauseBtnEl.classList.toggle('dev-btn-active', snap.paused);
@@ -142,27 +156,6 @@ export class DevPanelController {
   }
 
   private buildMarkup(): void {
-    const actionButtonsHtml = this.provider.actions
-      .map((action) => {
-        const variantClass =
-          action.variant === 'accent'
-            ? 'dev-btn-accent'
-            : action.variant === 'warning'
-              ? 'dev-btn-warning'
-              : '';
-        return `
-          <button
-            type="button"
-            class="dev-action-btn ${variantClass}"
-            data-action-id="${action.id}"
-            title="${action.description}"
-          >
-            <span class="dev-btn-label">${action.label}</span>
-          </button>
-        `;
-      })
-      .join('');
-
     this.hostEl.innerHTML = `
       <div class="dev-header">
         <div class="dev-heading pixel-font">
@@ -192,7 +185,7 @@ export class DevPanelController {
           <span id="dev-grid" class="dev-stat-value val-cyan">--</span>
         </div>
         <div class="dev-stat">
-          <span class="dev-stat-label">${this.provider.fillLabel ?? 'Fill'}</span>
+          <span id="dev-fill-label" class="dev-stat-label">${this.provider.fillLabel ?? 'Fill'}</span>
           <span id="dev-fill" class="dev-stat-value val-teal">0.0%</span>
         </div>
       </div>
@@ -201,9 +194,7 @@ export class DevPanelController {
         <span class="dev-badge dev-badge-idle">Idle</span>
       </div>
 
-      <div class="dev-actions-grid">
-        ${actionButtonsHtml}
-      </div>
+      <div id="dev-actions-grid" class="dev-actions-grid"></div>
 
       <div class="dev-sim-row">
         <button type="button" id="dev-ff-btn" class="dev-action-btn dev-sim-btn" title="Toggle 5× simulation speed">
@@ -225,15 +216,48 @@ export class DevPanelController {
 
     this.fpsEl = this.query<HTMLSpanElement>('#dev-fps');
     this.gridEl = this.query<HTMLSpanElement>('#dev-grid');
+    this.fillLabelEl = this.query<HTMLSpanElement>('#dev-fill-label');
     this.fillEl = this.query<HTMLSpanElement>('#dev-fill');
     this.badgesEl = this.query<HTMLDivElement>('#dev-badges');
+    this.actionsGridEl = this.query<HTMLDivElement>('#dev-actions-grid');
     this.feedbackEl = this.query<HTMLDivElement>('#dev-feedback');
     this.ffBtnEl = this.query<HTMLButtonElement>('#dev-ff-btn');
     this.pauseBtnEl = this.query<HTMLButtonElement>('#dev-pause-btn');
+    this.clearBtnEl = this.query<HTMLButtonElement>('#dev-clear-btn');
     this.zonesBtnEl = this.hostEl.querySelector<HTMLButtonElement>('#dev-zones-btn');
   }
 
-  private bindEvents(): void {
+  private mountActionButtons(): void {
+    this.actionsGridEl.innerHTML = this.provider.actions
+      .map((action) => {
+        const variantClass =
+          action.variant === 'accent'
+            ? 'dev-btn-accent'
+            : action.variant === 'warning'
+              ? 'dev-btn-warning'
+              : '';
+        return `
+          <button
+            type="button"
+            class="dev-action-btn ${variantClass}"
+            data-action-id="${action.id}"
+            title="${action.description}"
+          >
+            <span class="dev-btn-label">${action.label}</span>
+          </button>
+        `;
+      })
+      .join('');
+
+    this.actionsGridEl.querySelectorAll<HTMLButtonElement>('[data-action-id]').forEach((btn) => {
+      const id = btn.dataset['actionId'];
+      const action = this.provider.actions.find((a) => a.id === id);
+      if (!action) return;
+      btn.addEventListener('click', () => this.executeAction(action));
+    });
+  }
+
+  private bindStaticEvents(): void {
     this.hostEl.addEventListener('click', (e) => e.stopPropagation());
 
     this.zonesBtnEl?.addEventListener('click', () => {
@@ -254,13 +278,6 @@ export class DevPanelController {
       this.close();
     });
 
-    this.hostEl.querySelectorAll<HTMLButtonElement>('[data-action-id]').forEach((btn) => {
-      const id = btn.dataset['actionId'];
-      const action = this.provider.actions.find((a) => a.id === id);
-      if (!action) return;
-      btn.addEventListener('click', () => this.executeAction(action));
-    });
-
     this.ffBtnEl.addEventListener('click', () => this.handleToggleFastForward());
 
     this.pauseBtnEl.addEventListener('click', () => {
@@ -269,7 +286,7 @@ export class DevPanelController {
       this.refreshTelemetry();
     });
 
-    this.query<HTMLButtonElement>('#dev-clear-btn').addEventListener('click', () => {
+    this.clearBtnEl.addEventListener('click', () => {
       this.callbacks.onClearScene();
       this.showFeedback('Scene regenerated');
       this.refreshTelemetry();

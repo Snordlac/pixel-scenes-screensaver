@@ -1,6 +1,6 @@
-import type { DisplayLayout } from '../engine/displayLayout.ts';
-import { clamp, randomInt } from '../engine/math.ts';
-import { SCENE_TUNING } from './config.ts';
+import type { DisplayLayout } from '../../../engine/displayLayout.ts';
+import { clamp, randomInt } from '../../../engine/math.ts';
+import { SHARED_WINTER_TUNING } from './config.ts';
 
 export type MountainStyle = 'alpine' | 'twin-peak' | 'craggy-spire' | 'weathered-dome';
 
@@ -56,7 +56,7 @@ export interface DwarvenDoorPlacement {
   readonly pathPixels: readonly MountainPixel[];
 }
 
-export const DWARVEN_DOOR_CHANCE = SCENE_TUNING.mountains.dwarvenDoorChance;
+export const DWARVEN_DOOR_CHANCE = SHARED_WINTER_TUNING.mountains.dwarvenDoorChance;
 
 /**
  * Compact 5x5 micro overhanging-lintel Dwarven door (17 active pixels):
@@ -505,9 +505,6 @@ export function findDwarvenDoorPlacement(
   const preferredGaps = h >= 28 ? [3, 2, 1] : [2, 1];
 
   for (const snowGap of preferredGaps) {
-    // Collect every valid (topDy, leftCol) across the upper-mid rock band first,
-    // so horizontal placement uses the true width of the mountain body rather than
-    // getting trapped in a narrow central pocket directly under the summit.
     const validByRow: { topDy: number; leftCols: number[] }[] = [];
     let globalMinLeft = Infinity;
     let globalMaxLeft = -Infinity;
@@ -516,7 +513,6 @@ export function findDwarvenDoorPlacement(
       const topRow = spec.apexRow + topDy;
       if (topDy < 2 || topRow < 0 || topRow + doorH >= rows) continue;
 
-      // Intersect strict side-safe interior bounds across all rows occupied by the door
       let rangeMinLeft = 1;
       let rangeMaxLeft = cols - 1 - doorW;
       for (let dr = 0; dr < doorH; dr++) {
@@ -539,7 +535,6 @@ export function findDwarvenDoorPlacement(
 
       if (rangeMaxLeft < rangeMinLeft) continue;
 
-      // Also verify the path's starting threshold row directly beneath the door center is side-safe
       const threshDy = topDy + doorH;
       const threshBounds =
         threshDy < h ? getSafeInteriorBounds(geom, threshDy, cols) : { minCol: 1, maxCol: cols - 2 };
@@ -592,8 +587,6 @@ export function findDwarvenDoorPlacement(
 
     if (validByRow.length === 0 || globalMinLeft > globalMaxLeft) continue;
 
-    // Map normalized horizontal bias [-1, 1] across the full width of the valid rock body,
-    // keeping a gentle inward inset on wide mountains so extreme offsets still sit naturally inside.
     const span = globalMaxLeft - globalMinLeft;
     const extraInset = Math.min(3, Math.floor(span * 0.14));
     const lo = globalMinLeft + extraInset;
@@ -603,8 +596,6 @@ export function findDwarvenDoorPlacement(
         ? Math.round(lo + ((bias + 1) * 0.5) * (hi - lo))
         : Math.round((globalMinLeft + globalMaxLeft) * 0.5);
 
-    // Choose the highest clean row that accommodates `targetLeft` (minimizing horizontal error first,
-    // then preferring higher elevation so the winding path has generous room to descend & widen).
     let bestTopDy = -1;
     let bestLeft = -1;
     let bestDist = Infinity;
@@ -618,14 +609,11 @@ export function findDwarvenDoorPlacement(
           bestLeft = candidate;
         }
       }
-      // Once we have an exact hit on the highest available row, lock it in!
       if (bestDist === 0) break;
     }
 
     if (bestTopDy < 0 || bestLeft < 0) continue;
 
-    // Slight natural vertical nudge (+0..+1 row on tall peaks) when `bestTopDy` sits very high
-    // and the exact same `bestLeft` is also valid 1 row lower, avoiding mechanical uniformity.
     if (h >= 30 && bestTopDy + 1 <= maxTopDy) {
       const nudge = deterministicNoise(spec.snowNoiseSeed + 5.1, h) < 0.5 ? 1 : 0;
       if (nudge === 1) {
@@ -674,10 +662,6 @@ export function selectMountainIndexForDwarvenDoor(
 
 /**
  * Generates 1 or 2 randomized distant nighttime mountains per display zone.
- * - Strictly caps visible height at <= 1/3 of vertical grid height
- * - Keeps mountain peaks clear of internal bezel seams
- * - Scales count cleanly for narrow portrait monitors (1 peak) vs standard/wide monitors (1–2 peaks)
- * - Rolls a 10% chance per scene start/refresh for 1 mountain to carry a faint LOTR Dwarven door
  */
 export function generateDistantMountainSpecs(
   cols: number,
@@ -711,7 +695,6 @@ export function generateDistantMountainSpecs(
     const span = zone.safeEndCol - zone.safeStartCol;
     if (span < 28) continue;
 
-    // Narrow portrait side monitors look cleanest with 1 distinct peak; standard/wide get 1–2
     const count = zone.isNarrow ? 1 : rng() < 0.45 ? 1 : 2;
     const placedCenters: number[] = [];
 
@@ -741,7 +724,6 @@ export function generateDistantMountainSpecs(
         maxVisibleHeight,
       );
 
-      // Position the invisible bottom comfortably above the foreground ground line (~48%–70% down screen)
       const bottomMinRow = Math.max(heightRows + 6, Math.floor(rows * 0.48));
       const bottomMaxRow = Math.max(bottomMinRow, Math.floor(rows * 0.7));
       const visibleBottomRow = randomInt(bottomMinRow, bottomMaxRow, rng);
@@ -765,8 +747,18 @@ export function generateDistantMountainSpecs(
         snowlineFrac = 0.28 + rng() * 0.12;
       } else if (style === 'twin-peak') {
         const side = rng() < 0.5 ? -1 : 1;
-        secondaryPeakOffset = side * randomInt(Math.max(5, Math.round(heightRows * 0.38)), Math.max(8, Math.round(heightRows * 0.65)), rng);
-        secondaryPeakDrop = randomInt(Math.max(2, Math.round(heightRows * 0.18)), Math.max(4, Math.round(heightRows * 0.34)), rng);
+        secondaryPeakOffset =
+          side *
+          randomInt(
+            Math.max(5, Math.round(heightRows * 0.38)),
+            Math.max(8, Math.round(heightRows * 0.65)),
+            rng,
+          );
+        secondaryPeakDrop = randomInt(
+          Math.max(2, Math.round(heightRows * 0.18)),
+          Math.max(4, Math.round(heightRows * 0.34)),
+          rng,
+        );
       }
 
       specs.push({
@@ -804,13 +796,7 @@ export function generateDistantMountainSpecs(
 }
 
 /**
- * Rasterizes a single distant mountain spec into grid-aligned pixels:
- * - Pure `#000000` interior below the snowline (masks distant stars/aurora naturally)
- * - Muted grey snow-capped summit with organic jagged snowline
- * - Muted grey sloping ridge outlines that fade step-by-step into `#000000` blackness
- *   so no flat horizontal base is ever visible
- * - Optional faint muted-grey 5x5 micro Dwarven door + widening alpine switchback path
- *   that winds down the cliff and fades alongside the mountain's flanks
+ * Rasterizes a single distant mountain spec into grid-aligned pixels.
  */
 export function rasterizeMountain(
   spec: DistantMountainSpec,
@@ -843,7 +829,6 @@ export function rasterizeMountain(
     const prevL = dy > 0 ? leftCols[dy - 1]! : lCol;
     const prevR = dy > 0 ? rightCols[dy - 1]! : rCol;
 
-    // How far past the snowline this row sits (0 = at snowline, 1 = bottom fading into night)
     const belowSnowFrac = clamp((dy - baseSnowRows) / Math.max(1, h - baseSnowRows), 0, 1);
 
     for (let c = lCol; c <= rCol; c++) {
@@ -856,10 +841,8 @@ export function rasterizeMountain(
       const { inSnowcap, localSnowDepth, inSecondarySnowcap } = evaluateSnowcap(spec, geom, dy, c);
 
       if (inSnowcap) {
-        // Shaded facet split down the summit ridge for crisp retro 3D mountain depth
         const ridgeSplitCol =
-          spec.apexCol +
-          Math.round(Math.sin(dy * 0.35 + spec.snowNoiseSeed) * 0.9);
+          spec.apexCol + Math.round(Math.sin(dy * 0.35 + spec.snowNoiseSeed) * 0.9);
         const onMoonlitSide = spec.moonlitSide < 0 ? c <= ridgeSplitCol : c >= ridgeSplitCol;
         const nearSnowline = dy >= localSnowDepth - 1.2 && !inSecondarySnowcap;
 
@@ -873,10 +856,8 @@ export function rasterizeMountain(
         }
         pixels.push({ c, r: gr, color: snowColor });
       } else if (isOutline) {
-        // Sloping mountain ridge outline below snowline: fades smoothly into #000000 blackness
         const fadeIndex = Math.floor(belowSnowFrac * (RIDGE_FADE_STEPS.length + 1));
         if (fadeIndex < RIDGE_FADE_STEPS.length) {
-          // Slightly dimmer on the shadowed flank
           const shadowShift =
             (spec.moonlitSide < 0 && isRightOutline) || (spec.moonlitSide > 0 && isLeftOutline)
               ? 1
@@ -884,7 +865,6 @@ export function rasterizeMountain(
           const clampedIdx = Math.min(RIDGE_FADE_STEPS.length - 1, fadeIndex + shadowShift);
           pixels.push({ c, r: gr, color: RIDGE_FADE_STEPS[clampedIdx]! });
         } else {
-          // Bottom-most rows dissolve fully into night black (no hard base line!)
           pixels.push({ c, r: gr, color: '#000000' });
         }
       } else {
@@ -911,7 +891,6 @@ export function rasterizeMountain(
           }
         }
 
-        // Solid pitch-black mountain interior masks distant stars, aurora & shooting stars behind the silhouette
         pixels.push({ c, r: gr, color: '#000000' });
       }
     }
@@ -922,9 +901,6 @@ export function rasterizeMountain(
 
 /**
  * Pre-bakes all distant mountains into a single off-screen canvas for 1-call rendering at 4K.
- * Pass 1 fills full pitch-black mountain silhouettes all the way down through continuing flanks
- * so no sky element can ever bleed through inside or below a mountain; Pass 2 renders visible
- * snowcaps, fading ridges, rock faces, and any Dwarven door (drawn last so neighbors never clip it).
  */
 export function bakeMountainsCanvas(
   specs: readonly DistantMountainSpec[],
@@ -939,7 +915,6 @@ export function bakeMountainsCanvas(
   const offCtx = offCanvas.getContext('2d');
   if (!offCtx) return null;
 
-  // Pass 1: Continuous pitch-black occlusion mask behind every mountain down to the ground
   offCtx.fillStyle = '#000000';
   for (const spec of specs) {
     const geom = computeMountainGeometry(spec);
@@ -955,7 +930,6 @@ export function bakeMountainsCanvas(
     }
   }
 
-  // Pass 2: Visible mountain faces & Dwarven door on top
   const ordered = [
     ...specs.filter((s) => !s.hasDwarvenDoor),
     ...specs.filter((s) => s.hasDwarvenDoor),

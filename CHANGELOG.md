@@ -1,6 +1,16 @@
 # Changelog
 
-All notable changes to **Pixel Christmas** are documented here using [Semantic Versioning](https://semver.org/).
+All notable changes to **Pixel Scenes Screensaver** are documented here using [Semantic Versioning](https://semver.org/).
+
+## [1.6.0] - 2026-12-28
+
+### Added
+- **Unified Multi-Scene Engine & `SceneRegistry` (`src/engine/sceneRegistry.ts`, `src/engine/sceneController.ts`, `src/engine/multiSceneStore.ts`, `src/engine/fallingParticles.ts`, `src/engine/hostBridge.ts`):** Refactored the single-scene architecture into reusable seasonal biomes (`src/scenes/shared/winter/`, `src/scenes/christmas/`, `src/scenes/winter/`), extracted shared falling-particle & slipstream wake physics, added unified v2 settings persistence with automatic v1.5.0 `pixel_christmas_settings_v1` migration, and enabled billowing 1:1 pixel-art **Blizzard Sweep** cross-scene transitions.
+- **Scene Selector & Rotation (`src/ui/hudShell.ts`, `src/ui/devPanel.ts`, `windows/host/HostConfig.cs`, `windows/host/SettingsForm.cs`, `windows/host/ScreensaverForm.cs`, `windows/installer/setup.iss`):** Added live Scene Selector & Rotation supporting **Auto by Date** (default: Christmas Dec 1 – Jan 6, Winter rest of year), **Fixed Scene**, **Rotate on 85% Snow Reset**, and **Timed Rotation** (`5 / 10 / 15 / 30` min) with two-way sync between the in-canvas Controls drawer and the native Windows `.scr` Settings dialog.
+- **Pixel Winter Scene (`src/scenes/winter/`):** Complete non-Christmas arctic twilight scene featuring icy-cyan/indigo/violet Aurora Borealis curtains, distant snow-capped mountains (+ rare Dwarven door), warm log cabin with cracked-door hearth glow, glacier-blue scarf snowmen, a balanced 15-tree winter forest (5 bare winter trees, 5 frosted broadleaf evergreens, and 5 natural green conifer evergreens — zero ornaments/stars, capped at `<= 25%` viewport height), a trotting **Winter Red Fox** and noble **Woodland Stag** with rising frosty breath puffs, and 7 non-holiday snow-drift peeking critters (including an icy-scarf Polar Bear Cub).
+- **11-Frame Swooping Great Horned White Owl (`src/scenes/winter/sprites.ts`, `src/scenes/winter/winterCharacters.ts`, `src/scenes/winter/config.ts`):** Hand-crafted `32×26` 11-frame Great Horned White Owl with dynamic swept white ear tufts, 16-bit layered feather barring, and a multi-phase aerodynamic flight controller (`soaring` serene glide → `swoop_tuck` → accelerating curved `swooping` dive safely above rising snowdrifts → wide-wing `flaring` air-brake pull-up with boosted snowflake wake → fluid 8-frame `climbing` wingbeats with coupled upward lift).
+- **Windows Installer v1.6.0 (`release/PixelScenes-Setup-v1.6.0.exe`):** Updated native 64-bit `PixelScenes.scr` host and Inno Setup installer with multi-scene rotation defaults and Registry persistence.
+- **Multi-Scene & Winter Test Suite (`tests/multiSceneAndWinter.test.ts`):** Added automated tests covering date-range scene resolution, v1.5.0 settings migration, timed & on-reset scene rotation, 15-tree balanced height-capped forest generation, non-Christmas purity, and the 11-frame Great Horned White Owl's swoop-flare-climb flight phases (66 total tests passing).
 
 ## [1.5.0] - 2026-12-25
 

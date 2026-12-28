@@ -1,4 +1,11 @@
 import type { DisplayLayout } from '../engine/displayLayout.ts';
+import {
+  ALLOWED_ROTATION_INTERVALS,
+  type GlobalScenePreferences,
+  type RotationIntervalMinutes,
+  type SceneId,
+  type SceneRotationMode,
+} from '../engine/types.ts';
 import { ICONS } from './icons.ts';
 
 export interface HudThemePalette {
@@ -94,14 +101,57 @@ export interface HudSchema<TSettings> {
   readonly sections: readonly HudSection<TSettings>[];
 }
 
+export interface HudSceneOption {
+  readonly id: SceneId;
+  readonly name: string;
+  readonly shortLabel: string;
+  readonly description: string;
+  readonly autoDateWindowLabel?: string;
+}
+
+export interface HudSceneSelectorState {
+  readonly scenes: readonly HudSceneOption[];
+  readonly activeSceneId: SceneId;
+  readonly preferences: GlobalScenePreferences;
+}
+
 export interface HudShellCallbacks<TSettings> {
   onSettingsChange: (next: TSettings, options?: { rebuildScene?: boolean }) => void;
   onClearScene: () => void;
   onResetDefaults: () => TSettings;
   onToggleDevPanel: () => boolean;
+  onSelectScene?: (sceneId: SceneId) => void;
+  onRotationPreferencesChange?: (patch: Partial<GlobalScenePreferences>) => void;
   /** Called when the user clicks the canvas outside HUD/Dev drawers so sibling panels can close. */
   onOutsideCanvasClick?: () => void;
 }
+
+const ROTATION_MODE_OPTIONS: readonly {
+  readonly value: SceneRotationMode;
+  readonly label: string;
+  readonly title: string;
+}[] = [
+  {
+    value: 'auto-date',
+    label: 'Auto',
+    title: 'Auto by date: Christmas Dec 1 – Jan 6, Winter rest of year',
+  },
+  {
+    value: 'fixed',
+    label: 'Fixed',
+    title: 'Stay on the chosen scene',
+  },
+  {
+    value: 'on-reset',
+    label: 'On Reset',
+    title: 'Rotate to the next scene whenever snow reaches 85% reset',
+  },
+  {
+    value: 'timed',
+    label: 'Timed',
+    title: 'Rotate automatically to the next scene on a timer',
+  },
+];
 
 /**
  * Pure helper checking whether `settings` currently matches all fields of a preset.
@@ -122,22 +172,28 @@ export function matchesPreset<TSettings extends Record<string, unknown>>(
 }
 
 /**
- * Season-agnostic, schema-driven HUD overlay shell.
- *
- * Future seasonal forks (Winter, Spring, Summer, Autumn) simply supply a declarative
- * `HudSchema<TSettings>` defining their theme palette, presets, and control sections
- * without rewriting any DOM, inactivity-fade, fullscreen, or WebView2 logic.
+ * Season-agnostic, schema-driven HUD overlay shell with built-in Scene Selector & Rotation
+ * and live scene hot-swapping (`setSceneSchema`) without closing open drawers.
  */
 export class HudShell<TSettings extends Record<string, unknown>> {
   private readonly root: HTMLElement;
-  private readonly schema: HudSchema<TSettings>;
+  private schema: HudSchema<TSettings>;
   private readonly callbacks: HudShellCallbacks<TSettings>;
   private settings: TSettings;
+  private sceneSelector: HudSceneSelectorState | null;
 
   private overlayEl!: HTMLDivElement;
+  private brandIconEl!: HTMLSpanElement;
+  private titleEl!: HTMLHeadingElement;
+  private subtitleEl!: HTMLParagraphElement;
   private settingsPanelEl!: HTMLDivElement;
+  private settingsHeadingLabelEl!: HTMLSpanElement;
+  private sceneControlsMountEl!: HTMLDivElement;
+  private dynamicControlsMountEl!: HTMLDivElement;
+  private clearActionLabelEl!: HTMLSpanElement;
   private welcomePromptEl!: HTMLDivElement;
   private welcomePromptTextEl!: HTMLSpanElement;
+  private footerTaglineEl!: HTMLSpanElement;
   private statusEl!: HTMLSpanElement;
   private pausedBadgeEl!: HTMLSpanElement;
   private topDevBtnEl!: HTMLButtonElement;
@@ -160,6 +216,12 @@ export class HudShell<TSettings extends Record<string, unknown>> {
     { button: HTMLButtonElement; preset: HudPreset<TSettings> }
   >();
 
+  private scenePillButtons: HTMLButtonElement[] = [];
+  private rotationModeButtons: HTMLButtonElement[] = [];
+  private rotationIntervalButtons: HTMLButtonElement[] = [];
+  private rotationIntervalRowEl: HTMLDivElement | null = null;
+  private sceneModeHintEl: HTMLDivElement | null = null;
+
   private inactivityTimer: ReturnType<typeof setTimeout> | null = null;
   private lastActivityMs = 0;
   private promptDismissed = false;
@@ -171,18 +233,60 @@ export class HudShell<TSettings extends Record<string, unknown>> {
     schema: HudSchema<TSettings>,
     initialSettings: TSettings,
     callbacks: HudShellCallbacks<TSettings>,
+    sceneSelector?: HudSceneSelectorState | null,
   ) {
     this.root = root;
     this.schema = schema;
     this.settings = { ...initialSettings };
     this.callbacks = callbacks;
+    this.sceneSelector = sceneSelector ?? null;
 
-    this.mountMarkup();
+    this.mountShellMarkup();
     this.applyThemeVariables();
-    this.bindEvents();
+    this.mountSceneSelectorSection();
+    this.mountDynamicSceneSections();
+    this.bindShellEvents();
     this.syncSettings(this.settings);
+    this.syncSceneSelectorUI();
     this.updateViewportSuppression();
     this.scheduleHide();
+  }
+
+  /**
+   * Hot-swaps the active scene's HUD schema, CSS theme variables, presets, and control sections
+   * in place — keeping the Settings drawer open and preserving HUD visibility/layout state.
+   */
+  public setSceneSchema(
+    nextSchema: HudSchema<TSettings>,
+    nextSettings: TSettings,
+    nextSceneSelector?: HudSceneSelectorState | null,
+  ): void {
+    this.schema = nextSchema;
+    this.settings = { ...nextSettings };
+    if (nextSceneSelector !== undefined) {
+      this.sceneSelector = nextSceneSelector;
+    }
+
+    this.brandIconEl.innerHTML = this.schema.brandIconSvg;
+    this.brandIconEl.classList.toggle('spin-slow', this.schema.brandIconSpin !== false);
+    this.titleEl.textContent = this.schema.title;
+    this.subtitleEl.textContent = this.schema.subtitle;
+    this.settingsPanelEl.setAttribute('aria-label', this.schema.controlsHeading);
+    this.settingsHeadingLabelEl.textContent = this.schema.controlsHeading;
+    this.clearActionLabelEl.textContent = this.schema.clearActionLabel;
+    this.welcomePromptTextEl.textContent = this.schema.welcomePrompt;
+    this.footerTaglineEl.textContent = this.schema.footerTagline;
+
+    this.applyThemeVariables();
+    this.mountDynamicSceneSections();
+    this.syncSettings(this.settings);
+    this.syncSceneSelectorUI();
+    this.updateViewportSuppression();
+  }
+
+  public syncSceneSelector(nextSceneSelector: HudSceneSelectorState): void {
+    this.sceneSelector = nextSceneSelector;
+    this.syncSceneSelectorUI();
   }
 
   public syncSettings(next: TSettings): void {
@@ -221,10 +325,6 @@ export class HudShell<TSettings extends Record<string, unknown>> {
       totalScreens > 1 ? `${totalScreens} Screens Linked` : '1 Screen Active';
   }
 
-  /**
-   * Anchors centered HUD pills (welcome prompt & bottom status footer) onto the primary
-   * monitor's horizontal center whenever a physical bezel sits near 50% of a spanned window.
-   */
   public applyDisplayLayout(layout: DisplayLayout): void {
     this.overlayEl.style.setProperty('--hud-center-x', `${layout.primaryCenterPercent.toFixed(2)}%`);
     this.overlayEl.classList.toggle('hud-bezel-anchored', layout.hasCenterBezel);
@@ -242,7 +342,6 @@ export class HudShell<TSettings extends Record<string, unknown>> {
     this.menuDevBtnLabelEl.textContent = isOpen ? 'Event Preview: On' : 'Event Preview: Off';
   }
 
-  /** Immediately fades out the center welcome prompt without waiting for inactivity timeout. */
   public dismissWelcomePrompt(): void {
     if (this.promptDismissed) return;
     this.promptDismissed = true;
@@ -291,7 +390,6 @@ export class HudShell<TSettings extends Record<string, unknown>> {
     const toggleSoft = theme.toggleSoftHex ?? '#5eead4';
     const toggleBg = hexToRgba(toggleAccent, 0.3, 'rgba(45, 212, 191, 0.3)');
 
-    // Apply on root (#hud-root) so both HudShell overlay and sibling DevPanel inherit seasonal theming
     for (const target of [this.root, this.overlayEl]) {
       target.style.setProperty('--hud-accent', theme.accentHex);
       target.style.setProperty('--hud-accent-soft', theme.accentSoftHex);
@@ -305,7 +403,288 @@ export class HudShell<TSettings extends Record<string, unknown>> {
     }
   }
 
-  private mountMarkup(): void {
+  private mountShellMarkup(): void {
+    const spinClass = this.schema.brandIconSpin !== false ? 'spin-slow' : '';
+
+    this.root.innerHTML = `
+      <div id="ui-overlay" class="hud-overlay fade-in">
+        <div class="hud-top-bar">
+          <div class="glass-panel hud-brand">
+            <span id="hud-brand-icon" class="hud-brand-icon ${spinClass}">${this.schema.brandIconSvg}</span>
+            <div>
+              <h1 id="hud-title" class="pixel-font hud-title">${this.schema.title}</h1>
+              <p id="hud-subtitle" class="hud-subtitle">${this.schema.subtitle}</p>
+            </div>
+          </div>
+
+          <div class="hud-actions">
+            <button id="dev-top-btn" type="button" class="glass-panel hud-btn" aria-pressed="false" title="Open Event Preview & Dev Tools (mouse-safe for WebView2)">
+              <span class="hud-btn-dev-icon">${ICONS.bolt}</span>
+              <span>Dev</span>
+            </button>
+            <button id="settings-btn" type="button" class="glass-panel hud-btn" title="Adjust Settings">
+              <span class="hud-btn-accent">${ICONS.sliders}</span>
+              <span>Controls</span>
+            </button>
+            <button id="fullscreen-btn" type="button" class="glass-panel hud-btn hud-btn-icon-only" title="Toggle Fullscreen">
+              ${ICONS.expand}
+            </button>
+          </div>
+        </div>
+
+        <div id="settings-panel" class="glass-panel settings-panel hidden" role="dialog" aria-label="${this.schema.controlsHeading}">
+          <div class="settings-header">
+            <h3 class="pixel-font settings-heading">
+              ${ICONS.gear}
+              <span id="settings-heading-label">${this.schema.controlsHeading}</span>
+            </h3>
+            <button id="close-settings" type="button" class="close-btn" title="Close Controls" aria-label="Close Controls">
+              ${ICONS.close}
+            </button>
+          </div>
+
+          <div class="settings-sections">
+            <div id="scene-controls-mount"></div>
+            <div id="dynamic-controls-mount" class="settings-sections"></div>
+
+            <div class="settings-actions">
+              <button id="clear-scene-btn" type="button" class="action-btn action-btn-primary">
+                ${ICONS.reset}
+                <span id="clear-action-label">${this.schema.clearActionLabel}</span>
+              </button>
+              <button id="toggle-dev-btn" type="button" class="action-btn action-btn-dev">
+                ${ICONS.bolt}
+                <span id="menu-dev-btn-label">Event Preview: Off</span>
+              </button>
+              <button id="reset-defaults-btn" type="button" class="action-btn action-btn-secondary">
+                <span>Reset Defaults</span>
+              </button>
+            </div>
+
+            <div class="shortcuts-hint">
+              Mouse-safe for WebView2 &bull; Settings auto-save
+            </div>
+          </div>
+        </div>
+
+        <div id="welcome-prompt" class="glass-panel hud-prompt">
+          <p>
+            <span id="welcome-prompt-text" class="hud-prompt-text">${this.schema.welcomePrompt}</span>
+            <span id="paused-badge" class="paused-badge hidden">PAUSED</span>
+          </p>
+        </div>
+
+        <div class="glass-panel hud-footer">
+          <span class="footer-desktop-icon">
+            ${ICONS.desktop}
+            <span id="footer-tagline">${this.schema.footerTagline}</span>
+          </span>
+          <span>&bull;</span>
+          <span id="multiscreen-status" class="footer-status">1 Screen Active</span>
+        </div>
+      </div>
+    `;
+
+    this.overlayEl = this.query<HTMLDivElement>('#ui-overlay');
+    this.brandIconEl = this.query<HTMLSpanElement>('#hud-brand-icon');
+    this.titleEl = this.query<HTMLHeadingElement>('#hud-title');
+    this.subtitleEl = this.query<HTMLParagraphElement>('#hud-subtitle');
+    this.settingsPanelEl = this.query<HTMLDivElement>('#settings-panel');
+    this.settingsHeadingLabelEl = this.query<HTMLSpanElement>('#settings-heading-label');
+    this.sceneControlsMountEl = this.query<HTMLDivElement>('#scene-controls-mount');
+    this.dynamicControlsMountEl = this.query<HTMLDivElement>('#dynamic-controls-mount');
+    this.clearActionLabelEl = this.query<HTMLSpanElement>('#clear-action-label');
+    this.welcomePromptEl = this.query<HTMLDivElement>('#welcome-prompt');
+    this.welcomePromptTextEl = this.query<HTMLSpanElement>('#welcome-prompt-text');
+    this.footerTaglineEl = this.query<HTMLSpanElement>('#footer-tagline');
+    this.statusEl = this.query<HTMLSpanElement>('#multiscreen-status');
+    this.pausedBadgeEl = this.query<HTMLSpanElement>('#paused-badge');
+    this.topDevBtnEl = this.query<HTMLButtonElement>('#dev-top-btn');
+    this.menuDevBtnLabelEl = this.query<HTMLSpanElement>('#menu-dev-btn-label');
+  }
+
+  private mountSceneSelectorSection(): void {
+    if (!this.sceneSelector || this.sceneSelector.scenes.length < 2) {
+      this.sceneControlsMountEl.innerHTML = '';
+      this.scenePillButtons = [];
+      this.rotationModeButtons = [];
+      this.rotationIntervalButtons = [];
+      this.rotationIntervalRowEl = null;
+      this.sceneModeHintEl = null;
+      return;
+    }
+
+    const scenePillsHtml = this.sceneSelector.scenes
+      .map(
+        (scene) => `
+        <button
+          type="button"
+          class="scene-pill-btn"
+          data-scene-id="${scene.id}"
+          aria-pressed="false"
+          title="${scene.description}"
+        >
+          ${scene.shortLabel}
+        </button>
+      `,
+      )
+      .join('');
+
+    const rotationModeHtml = ROTATION_MODE_OPTIONS.map(
+      (opt) => `
+        <button
+          type="button"
+          class="seg-btn"
+          data-rot-mode="${opt.value}"
+          aria-pressed="false"
+          title="${opt.title}"
+        >
+          ${opt.label}
+        </button>
+      `,
+    ).join('');
+
+    const intervalHtml = ALLOWED_ROTATION_INTERVALS.map(
+      (mins) => `
+        <button
+          type="button"
+          class="seg-btn"
+          data-rot-interval="${mins}"
+          aria-pressed="false"
+          title="Switch scenes every ${mins} minutes"
+        >
+          ${mins}m
+        </button>
+      `,
+    ).join('');
+
+    this.sceneControlsMountEl.innerHTML = `
+      <div class="settings-group" data-section-id="scene-selector">
+        <div class="settings-group-title group-accent">
+          ${ICONS.layers}
+          <span>Scene &amp; Rotation</span>
+        </div>
+
+        <div class="control-row">
+          <span class="control-label">
+            <span>Active Scene</span>
+          </span>
+          <div class="scene-pill-grid" role="group" aria-label="Active Scene">
+            ${scenePillsHtml}
+          </div>
+        </div>
+
+        <div class="control-row">
+          <span class="control-label">
+            <span>Rotation</span>
+          </span>
+          <div class="seg-group" role="group" aria-label="Scene Rotation Mode">
+            ${rotationModeHtml}
+          </div>
+        </div>
+
+        <div id="rotation-interval-row" class="control-row hidden">
+          <span class="control-label">
+            <span>Rotate Every</span>
+          </span>
+          <div class="seg-group" role="group" aria-label="Timed Rotation Interval">
+            ${intervalHtml}
+          </div>
+        </div>
+
+        <div id="scene-mode-hint" class="scene-mode-hint"></div>
+      </div>
+    `;
+
+    this.scenePillButtons = Array.from(
+      this.sceneControlsMountEl.querySelectorAll<HTMLButtonElement>('[data-scene-id]'),
+    );
+    this.rotationModeButtons = Array.from(
+      this.sceneControlsMountEl.querySelectorAll<HTMLButtonElement>('[data-rot-mode]'),
+    );
+    this.rotationIntervalButtons = Array.from(
+      this.sceneControlsMountEl.querySelectorAll<HTMLButtonElement>('[data-rot-interval]'),
+    );
+    this.rotationIntervalRowEl =
+      this.sceneControlsMountEl.querySelector<HTMLDivElement>('#rotation-interval-row');
+    this.sceneModeHintEl =
+      this.sceneControlsMountEl.querySelector<HTMLDivElement>('#scene-mode-hint');
+
+    for (const btn of this.scenePillButtons) {
+      const sceneId = btn.dataset['sceneId'];
+      if (!sceneId) continue;
+      btn.addEventListener('click', () => {
+        this.callbacks.onSelectScene?.(sceneId);
+      });
+    }
+
+    for (const btn of this.rotationModeButtons) {
+      const mode = btn.dataset['rotMode'] as SceneRotationMode | undefined;
+      if (!mode) continue;
+      btn.addEventListener('click', () => {
+        this.callbacks.onRotationPreferencesChange?.({ rotationMode: mode });
+      });
+    }
+
+    for (const btn of this.rotationIntervalButtons) {
+      const mins = Number(btn.dataset['rotInterval']) as RotationIntervalMinutes;
+      if (!Number.isFinite(mins)) continue;
+      btn.addEventListener('click', () => {
+        this.callbacks.onRotationPreferencesChange?.({
+          rotationMode: 'timed',
+          rotationIntervalMinutes: mins,
+        });
+      });
+    }
+  }
+
+  private syncSceneSelectorUI(): void {
+    if (!this.sceneSelector) return;
+    const { activeSceneId, preferences, scenes } = this.sceneSelector;
+
+    for (const btn of this.scenePillButtons) {
+      const isSelected = btn.dataset['sceneId'] === activeSceneId;
+      btn.classList.toggle('scene-pill-active', isSelected);
+      btn.setAttribute('aria-pressed', String(isSelected));
+    }
+
+    for (const btn of this.rotationModeButtons) {
+      const isSelected = btn.dataset['rotMode'] === preferences.rotationMode;
+      btn.classList.toggle('seg-active', isSelected);
+      btn.setAttribute('aria-pressed', String(isSelected));
+    }
+
+    for (const btn of this.rotationIntervalButtons) {
+      const isSelected = Number(btn.dataset['rotInterval']) === preferences.rotationIntervalMinutes;
+      btn.classList.toggle('seg-active', isSelected);
+      btn.setAttribute('aria-pressed', String(isSelected));
+    }
+
+    if (this.rotationIntervalRowEl) {
+      this.rotationIntervalRowEl.classList.toggle('hidden', preferences.rotationMode !== 'timed');
+    }
+
+    if (this.sceneModeHintEl) {
+      const activeScene = scenes.find((s) => s.id === activeSceneId);
+      const activeName = activeScene?.name ?? activeSceneId;
+      if (preferences.rotationMode === 'auto-date') {
+        this.sceneModeHintEl.textContent = `Auto by date • Playing ${activeName} (Dec 1 – Jan 6: Christmas, else Winter)`;
+      } else if (preferences.rotationMode === 'fixed') {
+        this.sceneModeHintEl.textContent = `Pinned to ${activeName}`;
+      } else if (preferences.rotationMode === 'on-reset') {
+        this.sceneModeHintEl.textContent = 'Rotates cleanly to the next scene on each 85% snow reset';
+      } else {
+        this.sceneModeHintEl.textContent = `Rotates to the next scene every ${preferences.rotationIntervalMinutes} minutes`;
+      }
+    }
+  }
+
+  private mountDynamicSceneSections(): void {
+    this.rangeBindings.clear();
+    this.toggleBindings.clear();
+    this.segmentedBindings.clear();
+    this.presetButtons.clear();
+
     const presetsHtml =
       this.schema.presets && this.schema.presets.length > 0
         ? `
@@ -360,95 +739,87 @@ export class HudShell<TSettings extends Record<string, unknown>> {
       })
       .join('');
 
-    const spinClass = this.schema.brandIconSpin !== false ? 'spin-slow' : '';
+    this.dynamicControlsMountEl.innerHTML = `${presetsHtml}${sectionsHtml}`;
 
-    this.root.innerHTML = `
-      <div id="ui-overlay" class="hud-overlay fade-in">
-        <div class="hud-top-bar">
-          <div class="glass-panel hud-brand">
-            <span class="hud-brand-icon ${spinClass}">${this.schema.brandIconSvg}</span>
-            <div>
-              <h1 class="pixel-font hud-title">${this.schema.title}</h1>
-              <p class="hud-subtitle">${this.schema.subtitle}</p>
-            </div>
-          </div>
+    // Bind weather presets
+    for (const preset of this.schema.presets ?? []) {
+      const btn = this.dynamicControlsMountEl.querySelector<HTMLButtonElement>(
+        `[data-preset-id="${preset.id}"]`,
+      );
+      if (!btn) continue;
+      this.presetButtons.set(preset.id, { button: btn, preset });
+      btn.addEventListener('click', () => {
+        const next: TSettings = { ...this.settings, ...preset.values };
+        this.syncSettings(next);
+        this.callbacks.onSettingsChange({ ...next });
+      });
+    }
 
-          <div class="hud-actions">
-            <button id="dev-top-btn" type="button" class="glass-panel hud-btn" aria-pressed="false" title="Open Event Preview & Dev Tools (mouse-safe for WebView2)">
-              <span class="hud-btn-dev-icon">${ICONS.bolt}</span>
-              <span>Dev</span>
-            </button>
-            <button id="settings-btn" type="button" class="glass-panel hud-btn" title="Adjust Settings">
-              <span class="hud-btn-accent">${ICONS.sliders}</span>
-              <span>Controls</span>
-            </button>
-            <button id="fullscreen-btn" type="button" class="glass-panel hud-btn hud-btn-icon-only" title="Toggle Fullscreen">
-              ${ICONS.expand}
-            </button>
-          </div>
-        </div>
+    // Bind declarative controls across all sections
+    for (const section of this.schema.sections) {
+      for (const ctrl of section.controls) {
+        if (ctrl.type === 'range') {
+          const input = this.dynamicControlsMountEl.querySelector<HTMLInputElement>(
+            `[data-range-key="${ctrl.key}"]`,
+          );
+          const valueEl = this.dynamicControlsMountEl.querySelector<HTMLSpanElement>(
+            `[data-range-val="${ctrl.key}"]`,
+          );
+          if (!input || !valueEl) continue;
 
-        <div id="settings-panel" class="glass-panel settings-panel hidden" role="dialog" aria-label="${this.schema.controlsHeading}">
-          <div class="settings-header">
-            <h3 class="pixel-font settings-heading">
-              ${ICONS.gear}
-              <span>${this.schema.controlsHeading}</span>
-            </h3>
-            <button id="close-settings" type="button" class="close-btn" title="Close Controls" aria-label="Close Controls">
-              ${ICONS.close}
-            </button>
-          </div>
+          this.rangeBindings.set(ctrl.key, { input, valueEl, spec: ctrl });
+          input.addEventListener('input', () => {
+            const parsed = Number(input.value);
+            const next: TSettings = { ...this.settings, [ctrl.key]: parsed };
+            ctrl.onAfterChange?.(next);
+            this.syncSettings(next);
+            this.callbacks.onSettingsChange(
+              { ...next },
+              ctrl.rebuildScene ? { rebuildScene: true } : undefined,
+            );
+          });
+        } else if (ctrl.type === 'toggle') {
+          const button = this.dynamicControlsMountEl.querySelector<HTMLButtonElement>(
+            `[data-toggle-key="${ctrl.key}"]`,
+          );
+          if (!button) continue;
 
-          <div class="settings-sections">
-            ${presetsHtml}
-            ${sectionsHtml}
+          this.toggleBindings.set(ctrl.key, { button, spec: ctrl });
+          button.addEventListener('click', () => {
+            const nextVal = !Boolean(this.settings[ctrl.key]);
+            const next: TSettings = { ...this.settings, [ctrl.key]: nextVal };
+            this.syncSettings(next);
+            this.callbacks.onSettingsChange(
+              { ...next },
+              ctrl.rebuildScene ? { rebuildScene: true } : undefined,
+            );
+          });
+        } else {
+          const buttons = Array.from(
+            this.dynamicControlsMountEl.querySelectorAll<HTMLButtonElement>(
+              `[data-seg-key="${ctrl.key}"]`,
+            ),
+          );
+          if (buttons.length === 0) continue;
 
-            <div class="settings-actions">
-              <button id="clear-scene-btn" type="button" class="action-btn action-btn-primary">
-                ${ICONS.reset}
-                <span>${this.schema.clearActionLabel}</span>
-              </button>
-              <button id="toggle-dev-btn" type="button" class="action-btn action-btn-dev">
-                ${ICONS.bolt}
-                <span id="menu-dev-btn-label">Event Preview: Off</span>
-              </button>
-              <button id="reset-defaults-btn" type="button" class="action-btn action-btn-secondary">
-                <span>Reset Defaults</span>
-              </button>
-            </div>
+          this.segmentedBindings.set(ctrl.key, { buttons, spec: ctrl });
+          for (const btn of buttons) {
+            const rawVal = btn.dataset['segValue'];
+            const matchedOpt = ctrl.options.find((o) => String(o.value) === rawVal);
+            if (!matchedOpt) continue;
 
-            <div class="shortcuts-hint">
-              Mouse-safe for WebView2 &bull; Settings auto-save
-            </div>
-          </div>
-        </div>
-
-        <div id="welcome-prompt" class="glass-panel hud-prompt">
-          <p>
-            <span id="welcome-prompt-text" class="hud-prompt-text">${this.schema.welcomePrompt}</span>
-            <span id="paused-badge" class="paused-badge hidden">PAUSED</span>
-          </p>
-        </div>
-
-        <div class="glass-panel hud-footer">
-          <span class="footer-desktop-icon">
-            ${ICONS.desktop}
-            <span>${this.schema.footerTagline}</span>
-          </span>
-          <span>&bull;</span>
-          <span id="multiscreen-status" class="footer-status">1 Screen Active</span>
-        </div>
-      </div>
-    `;
-
-    this.overlayEl = this.query<HTMLDivElement>('#ui-overlay');
-    this.settingsPanelEl = this.query<HTMLDivElement>('#settings-panel');
-    this.welcomePromptEl = this.query<HTMLDivElement>('#welcome-prompt');
-    this.welcomePromptTextEl = this.query<HTMLSpanElement>('#welcome-prompt-text');
-    this.statusEl = this.query<HTMLSpanElement>('#multiscreen-status');
-    this.pausedBadgeEl = this.query<HTMLSpanElement>('#paused-badge');
-    this.topDevBtnEl = this.query<HTMLButtonElement>('#dev-top-btn');
-    this.menuDevBtnLabelEl = this.query<HTMLSpanElement>('#menu-dev-btn-label');
+            btn.addEventListener('click', () => {
+              const next: TSettings = { ...this.settings, [ctrl.key]: matchedOpt.value };
+              this.syncSettings(next);
+              this.callbacks.onSettingsChange(
+                { ...next },
+                ctrl.rebuildScene ? { rebuildScene: true } : undefined,
+              );
+            });
+          }
+        }
+      }
+    }
   }
 
   private renderControlMarkup(ctrl: HudControlSpec<TSettings>): string {
@@ -499,7 +870,6 @@ export class HudShell<TSettings extends Record<string, unknown>> {
       `;
     }
 
-    // Segmented button bar
     const buttonsHtml = ctrl.options
       .map((opt) => {
         const titleAttr = opt.title ? ` title="${opt.title}"` : '';
@@ -529,7 +899,7 @@ export class HudShell<TSettings extends Record<string, unknown>> {
     `;
   }
 
-  private bindEvents(): void {
+  private bindShellEvents(): void {
     const settingsBtn = this.query<HTMLButtonElement>('#settings-btn');
     const closeBtn = this.query<HTMLButtonElement>('#close-settings');
     const fullscreenBtn = this.query<HTMLButtonElement>('#fullscreen-btn');
@@ -555,86 +925,6 @@ export class HudShell<TSettings extends Record<string, unknown>> {
     });
 
     this.settingsPanelEl.addEventListener('click', (e) => e.stopPropagation());
-
-    // Bind weather presets
-    for (const preset of this.schema.presets ?? []) {
-      const btn = this.settingsPanelEl.querySelector<HTMLButtonElement>(
-        `[data-preset-id="${preset.id}"]`,
-      );
-      if (!btn) continue;
-      this.presetButtons.set(preset.id, { button: btn, preset });
-      btn.addEventListener('click', () => {
-        const next: TSettings = { ...this.settings, ...preset.values };
-        this.syncSettings(next);
-        this.callbacks.onSettingsChange({ ...next });
-      });
-    }
-
-    // Bind declarative controls across all sections
-    for (const section of this.schema.sections) {
-      for (const ctrl of section.controls) {
-        if (ctrl.type === 'range') {
-          const input = this.settingsPanelEl.querySelector<HTMLInputElement>(
-            `[data-range-key="${ctrl.key}"]`,
-          );
-          const valueEl = this.settingsPanelEl.querySelector<HTMLSpanElement>(
-            `[data-range-val="${ctrl.key}"]`,
-          );
-          if (!input || !valueEl) continue;
-
-          this.rangeBindings.set(ctrl.key, { input, valueEl, spec: ctrl });
-          input.addEventListener('input', () => {
-            const parsed = Number(input.value);
-            const next: TSettings = { ...this.settings, [ctrl.key]: parsed };
-            ctrl.onAfterChange?.(next);
-            this.syncSettings(next);
-            this.callbacks.onSettingsChange(
-              { ...next },
-              ctrl.rebuildScene ? { rebuildScene: true } : undefined,
-            );
-          });
-        } else if (ctrl.type === 'toggle') {
-          const button = this.settingsPanelEl.querySelector<HTMLButtonElement>(
-            `[data-toggle-key="${ctrl.key}"]`,
-          );
-          if (!button) continue;
-
-          this.toggleBindings.set(ctrl.key, { button, spec: ctrl });
-          button.addEventListener('click', () => {
-            const nextVal = !Boolean(this.settings[ctrl.key]);
-            const next: TSettings = { ...this.settings, [ctrl.key]: nextVal };
-            this.syncSettings(next);
-            this.callbacks.onSettingsChange(
-              { ...next },
-              ctrl.rebuildScene ? { rebuildScene: true } : undefined,
-            );
-          });
-        } else {
-          const buttons = Array.from(
-            this.settingsPanelEl.querySelectorAll<HTMLButtonElement>(
-              `[data-seg-key="${ctrl.key}"]`,
-            ),
-          );
-          if (buttons.length === 0) continue;
-
-          this.segmentedBindings.set(ctrl.key, { buttons, spec: ctrl });
-          for (const btn of buttons) {
-            const rawVal = btn.dataset['segValue'];
-            const matchedOpt = ctrl.options.find((o) => String(o.value) === rawVal);
-            if (!matchedOpt) continue;
-
-            btn.addEventListener('click', () => {
-              const next: TSettings = { ...this.settings, [ctrl.key]: matchedOpt.value };
-              this.syncSettings(next);
-              this.callbacks.onSettingsChange(
-                { ...next },
-                ctrl.rebuildScene ? { rebuildScene: true } : undefined,
-              );
-            });
-          }
-        }
-      }
-    }
 
     clearSceneBtn.addEventListener('click', () => {
       this.callbacks.onClearScene();
@@ -674,8 +964,6 @@ export class HudShell<TSettings extends Record<string, unknown>> {
     if (this.pointerDownInsideUi) {
       this.handleUserActivity(e);
     } else {
-      // Clicking the open canvas immediately removes the center welcome message
-      // without waking a hidden HUD or extending the fade-out timer
       this.dismissWelcomePrompt();
     }
   };
@@ -687,7 +975,6 @@ export class HudShell<TSettings extends Record<string, unknown>> {
       return;
     }
 
-    // Clicking outside Controls & Dev closes either/both drawers and quickly clears the welcome prompt
     if (!this.settingsPanelEl.classList.contains('hidden')) {
       this.closeSettingsPanel();
     }

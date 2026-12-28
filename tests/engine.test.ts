@@ -19,7 +19,7 @@ import {
   CHRISTMAS_WEATHER_PRESETS,
   DEFAULT_USER_SETTINGS,
   sanitizeUserSettings,
-} from '../src/scene/config.ts';
+} from '../src/scenes/christmas/config.ts';
 import { matchesPreset } from '../src/ui/hudShell.ts';
 
 describe('SceneGrid O(1) tracking & sprite stamping', () => {

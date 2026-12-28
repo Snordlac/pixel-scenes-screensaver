@@ -3,18 +3,11 @@ import './ui/styles.css';
 
 import type { DevToolsProvider } from './engine/devTools.ts';
 import { FixedTimestepLoop } from './engine/fixedTimestep.ts';
-import { SettingsStore } from './engine/settingsStore.ts';
-import { ChristmasScene } from './scene/christmasScene.ts';
-import {
-  DEFAULT_USER_SETTINGS,
-  ENGINE_SETTINGS,
-  SETTINGS_STORAGE_KEY,
-  sanitizeUserSettings,
-  type ChristmasUserSettings,
-} from './scene/config.ts';
-import { CHRISTMAS_HUD_SCHEMA } from './scene/hudConfig.ts';
+import { MultiSceneSettingsStore } from './engine/multiSceneStore.ts';
+import { SceneController } from './engine/sceneController.ts';
+import { SHARED_ENGINE_SETTINGS, createDefaultSceneRegistry } from './scenes/index.ts';
 import { DevPanelController } from './ui/devPanel.ts';
-import { HudShell } from './ui/hudShell.ts';
+import { HudShell, type HudSceneOption, type HudSceneSelectorState } from './ui/hudShell.ts';
 
 function bootstrap(): void {
   const canvas = document.getElementById('screenSaverCanvas') as HTMLCanvasElement | null;
@@ -28,30 +21,51 @@ function bootstrap(): void {
     throw new Error('Unable to acquire 2D canvas rendering context.');
   }
 
-  const settingsStore = new SettingsStore<ChristmasUserSettings>(
-    SETTINGS_STORAGE_KEY,
-    DEFAULT_USER_SETTINGS,
-    sanitizeUserSettings,
-  );
-  let currentSettings = settingsStore.load();
+  const registry = createDefaultSceneRegistry();
+  const store = new MultiSceneSettingsStore(registry);
 
-  let hud: HudShell<ChristmasUserSettings> | null = null;
+  const sceneOptions: readonly HudSceneOption[] = registry.getAll().map((def) => ({
+    id: def.id,
+    name: def.name,
+    shortLabel: def.shortLabel,
+    description: def.description,
+    autoDateWindowLabel: def.autoDateWindowLabel,
+  }));
+
+  let hud: HudShell<Record<string, unknown>> | null = null;
   let devPanel: DevPanelController | null = null;
   let userPaused = false;
 
-  const scene = new ChristmasScene({
-    initialSettings: currentSettings,
-    onMultiScreenStatusChange: (totalScreens) => {
-      hud?.updateMultiScreenStatus(totalScreens);
-    },
-    onDisplayLayoutChange: (layout) => {
-      hud?.applyDisplayLayout(layout);
+  const buildSceneSelectorState = (): HudSceneSelectorState => ({
+    scenes: sceneOptions,
+    activeSceneId: controller.getActiveSceneId(),
+    preferences: controller.getGlobalPreferences(),
+  });
+
+  const controller = new SceneController({
+    registry,
+    store,
+    callbacks: {
+      onMultiScreenStatusChange: (totalScreens) => {
+        hud?.updateMultiScreenStatus(totalScreens);
+      },
+      onDisplayLayoutChange: (layout) => {
+        hud?.applyDisplayLayout(layout);
+      },
+      onSettingsSynced: (sceneSettings) => {
+        hud?.syncSettings(sceneSettings);
+        hud?.syncSceneSelector(buildSceneSelectorState());
+      },
+      onSceneChanged: (definition, sceneSettings) => {
+        hud?.setSceneSchema(definition.hudSchema, sceneSettings, buildSceneSelectorState());
+        devPanel?.setProvider(buildDevProvider());
+      },
     },
   });
 
   const loop = new FixedTimestepLoop(
-    () => scene.step(),
-    () => scene.render(ctx),
+    () => controller.step(),
+    () => controller.render(ctx),
   );
 
   const togglePause = (): boolean => {
@@ -60,151 +74,81 @@ function bootstrap(): void {
     return userPaused;
   };
 
-  const devProvider: DevToolsProvider = {
-    fillLabel: 'Snow',
-    resetTooltip: 'Reset snow and regenerate scene',
-    minViewportWidth: ENGINE_SETTINGS.minHudViewportWidth,
-    minViewportHeight: ENGINE_SETTINGS.minHudViewportHeight,
-    actions: [
-      {
-        id: 'santa',
-        label: 'Santa & Presents',
-        description: 'Launch Santa & Rudolph immediately (or queue an extra present if already flying)',
-        run: () => scene.triggerSanta(),
+  const buildDevProvider = (): DevToolsProvider => {
+    const def = controller.getActiveDefinition();
+    return {
+      fillLabel: def.fillLabel,
+      resetTooltip: def.resetTooltip,
+      minViewportWidth: SHARED_ENGINE_SETTINGS.minHudViewportWidth,
+      minViewportHeight: SHARED_ENGINE_SETTINGS.minHudViewportHeight,
+      actions: controller.getActiveDevActions(),
+      getTelemetry: () => {
+        const diag = controller.getDiagnostics();
+        return {
+          fps: loop.getMeasuredFps(),
+          cols: diag.cols,
+          rows: diag.rows,
+          pixelSize: diag.pixelSize,
+          totalScreens: diag.totalScreens,
+          fillRatio: diag.fillRatio,
+          speedMultiplier: loop.getSpeedMultiplier(),
+          paused: loop.isPaused(),
+          activeBadges: diag.activeBadges,
+        };
       },
-      {
-        id: 'shooting-star',
-        label: 'Shooting Star',
-        description: 'Launch a colored pixel shooting star across the sky',
-        run: () => scene.triggerShootingStar(),
+      toggleFastForward: () => {
+        const next = loop.getSpeedMultiplier() > 1 ? 1 : 5;
+        loop.setSpeedMultiplier(next);
+        return next;
       },
-      {
-        id: 'santa-star-egg',
-        label: 'Santa + Star Egg',
-        description: 'Aim a shooting star burst beside Santa to trigger the sleigh shake & spilled presents',
-        variant: 'accent',
-        run: () => scene.triggerSantaStarEasterEgg(),
-      },
-      {
-        id: 'yeti',
-        label: 'SkiFree Yeti',
-        description:
-          'Walk the SkiFree Yeti onto the snowdrift with a Christmas joke or song bubble (click again while active for the next line)',
-        run: () => scene.triggerYeti(),
-      },
-      {
-        id: 'drift-animal',
-        label: 'Drift Animal',
-        description: 'Pop a cute fuzzy winter animal up from behind a visible snow drift line (max 2 at once)',
-        variant: 'accent',
-        run: () => scene.triggerDriftAnimal(),
-      },
-      {
-        id: 'cabin-door',
-        label: 'Cabin Door Glow',
-        description: 'Crack the log cabin door ajar to spill warm hearth light onto the porch snow',
-        variant: 'accent',
-        run: () => scene.triggerCabinDoor(),
-      },
-      {
-        id: 'dwarven-door',
-        label: 'Dwarven Door',
-        description:
-          'Toggle the rare (10% chance) tiny grey Dwarven door & winding switchback path on a distant mountain',
-        variant: 'accent',
-        run: () => scene.triggerDwarvenDoor(),
-      },
-      {
-        id: 'wind-gust',
-        label: 'Trigger Wind Gust',
-        description: 'Enable Dynamic Gusts and trigger a passing breeze/gust right away',
-        variant: 'accent',
-        run: () => {
-          if (!currentSettings.dynamicGusts) {
-            currentSettings = { ...currentSettings, dynamicGusts: true };
-            settingsStore.save(currentSettings);
-            hud?.syncSettings(currentSettings);
-          }
-          return scene.triggerWindGust();
-        },
-      },
-      {
-        id: 'fill-35',
-        label: 'Fill Snow 35%',
-        description: 'Build natural snowdrifts up to ~35% height',
-        variant: 'warning',
-        run: () => scene.fillSnowTo(0.35),
-      },
-      {
-        id: 'fill-80',
-        label: 'Fill Snow 80%',
-        description: 'Fill snow near the top so you can watch the 85% full-screen reset trigger',
-        variant: 'warning',
-        run: () => scene.fillSnowTo(0.8),
-      },
-      {
-        id: 'blizzard-reset',
-        label: 'Blizzard Sweep',
-        description:
-          'Preview the soft blizzard snow-reset sweep that unveils a fresh regenerated village',
-        variant: 'warning',
-        run: () => scene.triggerBlizzardReset(),
-      },
-    ],
-    getTelemetry: () => {
-      const diag = scene.getDiagnostics();
-      return {
-        fps: loop.getMeasuredFps(),
-        cols: diag.cols,
-        rows: diag.rows,
-        pixelSize: diag.pixelSize,
-        totalScreens: diag.totalScreens,
-        fillRatio: diag.fillRatio,
-        speedMultiplier: loop.getSpeedMultiplier(),
-        paused: loop.isPaused(),
-        activeBadges: diag.activeBadges,
-      };
-    },
-    toggleFastForward: () => {
-      const next = loop.getSpeedMultiplier() > 1 ? 1 : 5;
-      loop.setSpeedMultiplier(next);
-      return next;
-    },
-    togglePause,
+      togglePause,
+    };
   };
 
-  hud = new HudShell<ChristmasUserSettings>(hudRoot, CHRISTMAS_HUD_SCHEMA, currentSettings, {
-    onSettingsChange: (next, options) => {
-      currentSettings = { ...next };
-      settingsStore.save(currentSettings);
-      scene.applySettings(currentSettings, options);
+  hud = new HudShell<Record<string, unknown>>(
+    hudRoot,
+    controller.getActiveDefinition().hudSchema,
+    controller.getActiveSettings(),
+    {
+      onSettingsChange: (next, options) => {
+        controller.applySceneSettings(next, options);
+      },
+      onClearScene: () => {
+        controller.triggerResetSweep();
+      },
+      onResetDefaults: () => controller.resetActiveSceneDefaults(),
+      onToggleDevPanel: () => devPanel?.toggle() ?? false,
+      onSelectScene: (sceneId) => {
+        // Picking a specific scene switches immediately via sweep and pins rotationMode to 'fixed'
+        controller.updateGlobalPreferences({
+          rotationMode: 'fixed',
+          selectedSceneId: sceneId,
+        });
+        hud?.syncSceneSelector(buildSceneSelectorState());
+      },
+      onRotationPreferencesChange: (patch) => {
+        controller.updateGlobalPreferences(patch);
+        hud?.syncSceneSelector(buildSceneSelectorState());
+      },
+      onOutsideCanvasClick: () => {
+        devPanel?.close();
+      },
     },
-    onClearScene: () => {
-      scene.triggerBlizzardReset();
-    },
-    onResetDefaults: () => {
-      currentSettings = settingsStore.reset();
-      scene.applySettings(currentSettings, { rebuildScene: true });
-      return currentSettings;
-    },
-    onToggleDevPanel: () => devPanel?.toggle() ?? false,
-    onOutsideCanvasClick: () => {
-      devPanel?.close();
-    },
-  });
+    buildSceneSelectorState(),
+  );
 
-  devPanel = new DevPanelController(hudRoot, devProvider, {
+  devPanel = new DevPanelController(hudRoot, buildDevProvider(), {
     onClearScene: () => {
-      scene.triggerBlizzardReset();
+      controller.triggerResetSweep();
     },
     onHideHud: () => {
       hud?.hideOverlayImmediately();
     },
-    onToggleMonitorZones: () => scene.toggleMonitorZones(),
+    onToggleMonitorZones: () => controller.toggleMonitorZones(),
     onOpenChange: (isOpen) => {
       hud?.setDevPanelState(isOpen);
       if (!isOpen) {
-        scene.setShowMonitorZones(false);
+        controller.setShowMonitorZones(false);
       }
     },
   });
@@ -216,7 +160,7 @@ function bootstrap(): void {
     canvas.height = window.innerHeight;
     // Canvas resizing resets 2D context state; keep crisp nearest-neighbor pixel blits
     ctx.imageSmoothingEnabled = false;
-    scene.resize(canvas.width, canvas.height);
+    controller.resize(canvas.width, canvas.height);
     hud?.updateViewportSuppression();
     devPanel?.updateViewportSuppression();
   };
@@ -251,7 +195,7 @@ function bootstrap(): void {
     loop.stop();
     devPanel?.destroy();
     hud?.destroy();
-    scene.destroy();
+    controller.destroy();
   });
 
   applyResize();

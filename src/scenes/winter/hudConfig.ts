@@ -1,10 +1,10 @@
-import type { HudSchema } from '../ui/hudShell.ts';
-import { ICONS } from '../ui/icons.ts';
+import type { HudSchema } from '../../ui/hudShell.ts';
+import { ICONS } from '../../ui/icons.ts';
 import {
-  CHRISTMAS_WEATHER_PRESETS,
-  ENGINE_SETTINGS,
   WIND_STRENGTH_LABELS,
-  type ChristmasUserSettings,
+  WINTER_ENGINE_SETTINGS,
+  WINTER_WEATHER_PRESETS,
+  type WinterUserSettings,
 } from './config.ts';
 
 function formatFlakeLabel(count: number): string {
@@ -19,29 +19,29 @@ function formatDriftLabel(multiplier: number): string {
 }
 
 /**
- * Declarative HUD schema for Pixel Christmas.
- * Seasonal forks (Winter, Spring, Summer, Autumn) simply customize this file
- * and reuse `HudShell` without duplicating any DOM or lifecycle boilerplate.
+ * Declarative HUD schema for the non-Christmas Pixel Winter scene.
  */
-export const CHRISTMAS_HUD_SCHEMA: HudSchema<ChristmasUserSettings> = {
-  title: 'PIXEL SNOW',
-  subtitle: 'Retro Pixel Christmas Screen Saver',
+export const WINTER_HUD_SCHEMA: HudSchema<WinterUserSettings> = {
+  title: 'PIXEL WINTER',
+  subtitle: 'Retro Pixel Winter Night Screen Saver',
   brandIconSvg: ICONS.snowflake,
   brandIconSpin: true,
-  controlsHeading: 'Snow Controls',
+  controlsHeading: 'Winter Controls',
   clearActionLabel: 'Clear Accumulated Snow',
-  welcomePrompt: 'Move your mouse to view snow controls.',
+  welcomePrompt: 'Move your mouse to view scene & winter controls.',
   footerTagline: 'Windows 11 Multi-Screen Ready',
-  uiHideDelayMs: ENGINE_SETTINGS.uiHideDelayMs,
-  minViewportWidth: ENGINE_SETTINGS.minHudViewportWidth,
-  minViewportHeight: ENGINE_SETTINGS.minHudViewportHeight,
+  uiHideDelayMs: WINTER_ENGINE_SETTINGS.uiHideDelayMs,
+  minViewportWidth: WINTER_ENGINE_SETTINGS.minHudViewportWidth,
+  minViewportHeight: WINTER_ENGINE_SETTINGS.minHudViewportHeight,
   theme: {
-    accentHex: '#38bdf8',
-    accentSoftHex: '#67e8f9',
-    accentBorderRgba: 'rgba(34, 211, 238, 0.32)',
-    brandIconHex: '#22d3ee',
+    accentHex: '#60a5fa',
+    accentSoftHex: '#93c5fd',
+    accentBorderRgba: 'rgba(96, 165, 250, 0.36)',
+    brandIconHex: '#7dd3fc',
+    toggleAccentHex: '#38bdf8',
+    toggleSoftHex: '#7dd3fc',
   },
-  presets: CHRISTMAS_WEATHER_PRESETS,
+  presets: WINTER_WEATHER_PRESETS,
   sections: [
     {
       id: 'snowfall',
@@ -91,7 +91,7 @@ export const CHRISTMAS_HUD_SCHEMA: HudSchema<ChristmasUserSettings> = {
           type: 'toggle',
           key: 'dynamicGusts',
           label: 'Dynamic Gusts',
-          hint: 'Natural passing snow flurries & calm lulls',
+          hint: 'Natural alpine flurries & calm twilight lulls',
         },
         {
           type: 'range',

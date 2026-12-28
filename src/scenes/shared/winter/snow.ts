@@ -1,10 +1,18 @@
-import { clamp, hash2D, randomInt } from '../engine/math.ts';
-import type { MultiScreenManager } from '../engine/multiScreen.ts';
-import type { SceneGrid } from '../engine/sceneGrid.ts';
-import type { ParticleTransferPayload } from '../engine/types.ts';
-import type { EffectiveWindState } from '../engine/weather.ts';
-import type { SantaWakeInfo } from './characters.ts';
-import { ENGINE_SETTINGS, SCENE_TUNING, type ChristmasUserSettings } from './config.ts';
+import {
+  advanceParticleHorizontalStep,
+  applyParticleWakeStir,
+  settleAccumulatingPixel,
+} from '../../../engine/fallingParticles.ts';
+import { clamp, hash2D, randomInt } from '../../../engine/math.ts';
+import type { MultiScreenManager } from '../../../engine/multiScreen.ts';
+import type { SceneGrid } from '../../../engine/sceneGrid.ts';
+import type { ParticleTransferPayload, ParticleWakeZone } from '../../../engine/types.ts';
+import type { EffectiveWindState } from '../../../engine/weather.ts';
+import {
+  SHARED_ENGINE_SETTINGS,
+  SHARED_WINTER_TUNING,
+  type WinterWeatherSettings,
+} from './config.ts';
 import {
   createSnowDriftPattern,
   ensureSnowDriftCache,
@@ -33,7 +41,8 @@ interface PixelFlake {
   flutterTimer: number;
   columnAccumulator: number;
   wakeShiftRemaining: number;
-  lastStirredFlight: number;
+  wakePushDir: -1 | 1;
+  lastStirredWakeId: number;
   colorIdx: number;
   colorHex: string;
   canMoonSparkle: boolean;
@@ -42,9 +51,8 @@ interface PixelFlake {
 
 /**
  * Pure snow-settling algorithm with diagonal slope rolling for realistic snowdrifts.
- * When `driftPattern` is provided, settled cells take cohesive 3D snowdrift ridge & diagonal
- * contour shading (with a crisp sunlit top crust that reveals subsurface contours as snow buries it).
- * Returns true if the full-screen reset coverage threshold was reached.
+ * Delegates core physics to `settleAccumulatingPixel` in `src/engine/fallingParticles.ts`
+ * and applies cohesive 3D snowdrift ridge shading when `driftPattern` is provided.
  */
 export function settleSnowPixel(
   grid: SceneGrid,
@@ -56,92 +64,19 @@ export function settleSnowPixel(
   windDriftCols = 0,
   driftPattern?: SnowDriftPattern,
 ): boolean {
-  let sr = startR;
-  let sc = startC;
-  let bypassTree = ignoreTree;
-
-  if (
-    !bypassTree &&
-    sr + 1 < grid.rows &&
-    grid.isSurfaceLedge(sr + 1, sc) &&
-    grid.getAccumulation(sr, sc) !== null
-  ) {
-    bypassTree = true;
-  }
-
-  // Gentle downwind slope sculpting during breezes & blizzards (exact 50/50 when calm)
-  const rollLeftChance = clamp(0.5 - windDriftCols * 0.22, 0.26, 0.74);
-
-  for (let step = 0; step < 30; step++) {
-    while (sr + 1 < grid.rows && !grid.isSolidSurface(sr + 1, sc, bypassTree)) {
-      sr++;
-    }
-    if (sr < 0) return false;
-
-    if (
-      !bypassTree &&
-      sr + 1 < grid.rows &&
-      grid.isSurfaceLedge(sr + 1, sc) &&
-      grid.getAccumulation(sr, sc) === null
-    ) {
-      break;
-    }
-
-    const canLeft = sc > 0 && !grid.isSolidSurface(sr + 1, sc - 1, bypassTree);
-    const canRight = sc < grid.cols - 1 && !grid.isSolidSurface(sr + 1, sc + 1, bypassTree);
-
-    if (canLeft && canRight) {
-      sc += rng() < rollLeftChance ? -1 : 1;
-      sr++;
-    } else if (canLeft) {
-      sc--;
-      sr++;
-    } else if (canRight) {
-      sc++;
-      sr++;
-    } else {
-      break;
-    }
-  }
-
-  if (grid.inBounds(sr, sc)) {
-    if (driftPattern) {
-      const above1 = sr > 0 && grid.getAccumulation(sr - 1, sc) !== null;
-      const above2 = above1 && sr > 1 && grid.getAccumulation(sr - 2, sc) !== null;
-      const cellDepth = above2 ? 2 : above1 ? 1 : 0;
-
-      grid.setAccumulationCell(
-        sr,
-        sc,
-        sampleSnowDriftColor(driftPattern, sr, sc, grid.rows, cellDepth),
-      );
-
-      // Reveal sculpted interior drift contours on up to 2 contiguous snow cells newly buried beneath
-      for (let offset = 1; offset <= 2; offset++) {
-        const belowR = sr + offset;
-        if (belowR >= grid.rows || grid.getAccumulation(belowR, sc) === null) break;
-        grid.setAccumulationCell(
-          belowR,
-          sc,
-          sampleSnowDriftColor(driftPattern, belowR, sc, grid.rows, cellDepth + offset),
-        );
-      }
-    } else {
-      grid.setAccumulationCell(sr, sc, colorHex);
-    }
-
-    if (sr <= grid.resetThresholdRow) {
-      return grid.isResetThresholdReached(ENGINE_SETTINGS.snowResetCoverageRatio);
-    }
-  }
-
-  return false;
+  return settleAccumulatingPixel(grid, startR, startC, ignoreTree, colorHex, {
+    rng,
+    windDriftCols,
+    resetCoverageRatio: SHARED_ENGINE_SETTINGS.snowResetCoverageRatio,
+    resolveColor: driftPattern
+      ? (r, c, rows, surfaceDepth) => sampleSnowDriftColor(driftPattern, r, c, rows, surfaceDepth)
+      : undefined,
+  });
 }
 
 /**
  * Instantly populates realistic undulating snowdrifts up to `targetRatio` of screen height
  * plus a delicate 1-pixel dusting on exposed tree/cabin ledges (used by Dev Preview controls).
- * Clamps below `resetThresholdRow` so filling to e.g. 80% lets you watch the natural reset trigger.
  */
 export function fillSnowDriftsToRatio(
   grid: SceneGrid,
@@ -175,7 +110,6 @@ export function fillSnowDriftsToRatio(
     }
   }
 
-  // Also sprinkle authentic 1-pixel snow dusting on exposed upward-facing ledges above the drift
   for (let r = 1; r < grid.rows; r++) {
     for (let c = 0; c < grid.cols; c++) {
       if (
@@ -190,16 +124,15 @@ export function fillSnowDriftsToRatio(
 }
 
 /**
- * Manages the falling snowflake pool, directional wind / blizzard physics,
- * Santa slipstream wake, multi-screen handoff, color-batched rendering, and
- * narrow-beam moonlight sparkle glints on settled snow.
+ * Shared snowy falling-particle system (used by both Pixel Christmas and Pixel Winter):
+ * directional wind / blizzard physics, flying-actor slipstream wake (`ParticleWakeZone`),
+ * multi-screen handoff, color-batched rendering, and narrow-beam moonlight sparkle glints.
  */
 export class SnowSystem {
   private pixelSize: number;
   private flakes: PixelFlake[] = [];
   private driftPattern: SnowDriftPattern = createSnowDriftPattern();
 
-  // Reusable color buckets reduce ctx.fillStyle changes from ~600+/frame down to ~13/frame
   private readonly colorBuckets: PixelFlake[][];
   private readonly glintIceBucket: PixelFlake[] = [];
   private readonly glintWarmBucket: PixelFlake[] = [];
@@ -282,9 +215,9 @@ export class SnowSystem {
     grid: SceneGrid,
     canvasHeight: number,
     ambientAirPhase: number,
-    settings: ChristmasUserSettings,
+    settings: WinterWeatherSettings,
     effectiveWind: EffectiveWindState,
-    santaWake: SantaWakeInfo,
+    wakeZone: ParticleWakeZone | null,
     multiScreen: MultiScreenManager,
   ): boolean {
     const ps = this.pixelSize;
@@ -307,101 +240,22 @@ export class SnowSystem {
       f.vx += (f.targetVx - f.vx) * 0.035;
       const currentRow = Math.floor(f.y / ps);
 
-      // Slipstream wake shift when Santa flies past
-      let santaVerticalStir = 0;
-      if (santaWake.active && f.lastStirredFlight !== santaWake.flightId) {
-        if (
-          f.col >= santaWake.colFloat - 6 &&
-          f.col <= santaWake.colFloat + santaWake.widthCols &&
-          Math.abs(currentRow - santaWake.centerRow) <= 16
-        ) {
-          f.wakeShiftRemaining = 5 + Math.random() * 5;
-          f.lastStirredFlight = santaWake.flightId;
-        }
-      }
-
-      if (f.wakeShiftRemaining > 0.05) {
-        const stepShift = Math.min(0.32, f.wakeShiftRemaining * 0.08 + 0.04);
-        f.columnAccumulator += stepShift;
-        f.wakeShiftRemaining -= stepShift;
-        santaVerticalStir = -0.18 * Math.min(1, f.wakeShiftRemaining / 4);
-      } else {
-        f.wakeShiftRemaining = 0;
-      }
-
+      // Slipstream wake shift when a flying actor (Santa, Snowy Owl, etc.) passes nearby
+      const wake = applyParticleWakeStir(f, currentRow, wakeZone);
       const windPush = directionalBase * (0.75 + f.buoyancy * 0.35);
-      f.columnAccumulator += f.vx * settings.windMultiplier + windPush;
+      f.columnAccumulator += f.vx * settings.windMultiplier + windPush + wake.horizontalShift;
 
-      let transferred = false;
-      while (f.columnAccumulator >= 1.0) {
-        f.columnAccumulator -= 1.0;
-        if (f.col < grid.cols - 1) {
-          if (!grid.isSolidSurface(currentRow, f.col + 1, f.ignoreTree)) {
-            f.col++;
-          } else {
-            f.columnAccumulator = 0;
-            break;
-          }
-        } else if (
-          multiScreen.transferParticle(1, {
-            yRatio: f.y / Math.max(1, canvasHeight),
-            baseSpeed: f.baseSpeed,
-            vx: f.vx,
-            targetVx: f.targetVx,
-            flutterTimer: f.flutterTimer,
-            buoyancy: f.buoyancy,
-            colorIdx: f.colorIdx,
-            colorHex: f.colorHex,
-            ignoreTree: f.ignoreTree,
-          })
-        ) {
-          this.resetFlake(f, grid.cols);
-          transferred = true;
-          break;
-        } else if (!grid.isSolidSurface(currentRow, 0, f.ignoreTree)) {
-          f.col = 0;
-        } else {
-          f.columnAccumulator = 0;
-          break;
-        }
+      const transferred = advanceParticleHorizontalStep(
+        f,
+        currentRow,
+        grid,
+        canvasHeight,
+        multiScreen,
+      );
+      if (transferred) {
+        this.resetFlake(f, grid.cols);
+        continue;
       }
-
-      if (transferred) continue;
-
-      while (f.columnAccumulator <= -1.0) {
-        f.columnAccumulator += 1.0;
-        if (f.col > 0) {
-          if (!grid.isSolidSurface(currentRow, f.col - 1, f.ignoreTree)) {
-            f.col--;
-          } else {
-            f.columnAccumulator = 0;
-            break;
-          }
-        } else if (
-          multiScreen.transferParticle(-1, {
-            yRatio: f.y / Math.max(1, canvasHeight),
-            baseSpeed: f.baseSpeed,
-            vx: f.vx,
-            targetVx: f.targetVx,
-            flutterTimer: f.flutterTimer,
-            buoyancy: f.buoyancy,
-            colorIdx: f.colorIdx,
-            colorHex: f.colorHex,
-            ignoreTree: f.ignoreTree,
-          })
-        ) {
-          this.resetFlake(f, grid.cols);
-          transferred = true;
-          break;
-        } else if (!grid.isSolidSurface(currentRow, grid.cols - 1, f.ignoreTree)) {
-          f.col = grid.cols - 1;
-        } else {
-          f.columnAccumulator = 0;
-          break;
-        }
-      }
-
-      if (transferred) continue;
 
       f.x = f.col * ps;
 
@@ -413,7 +267,7 @@ export class SnowSystem {
         Math.max(0.15, f.baseSpeed * (1 - glideLift) * microFlutter) *
         settings.fallSpeedMultiplier;
 
-      f.fractionalY += fallStep + santaVerticalStir;
+      f.fractionalY += fallStep + wake.verticalStir;
       f.y = Math.floor(f.fractionalY / ps) * ps;
       const newRow = Math.floor(f.y / ps);
 
@@ -469,10 +323,9 @@ export class SnowSystem {
     moonCenterCol: number,
     twinkleTime: number,
   ): void {
-    const moonCfg = SCENE_TUNING.moon;
+    const moonCfg = SHARED_WINTER_TUNING.moon;
     const minCol = Math.max(0, Math.floor(moonCenterCol - moonCfg.beamHalfWidth));
     const maxCol = Math.min(grid.cols - 1, Math.ceil(moonCenterCol + moonCfg.beamHalfWidth));
-    // O(1) skip of all empty sky rows above the highest accumulated snow cell
     const startRow = Math.max(moonCfg.row + 13, grid.getMinAccumulatedRow());
     if (minCol > maxCol || startRow >= grid.rows) return;
 
@@ -542,7 +395,7 @@ export class SnowSystem {
     twinkleTime: number,
   ): void {
     const ps = this.pixelSize;
-    const moonCfg = SCENE_TUNING.moon;
+    const moonCfg = SHARED_WINTER_TUNING.moon;
     const minGlintRow = moonCfg.row + 13;
 
     for (let i = 0; i < this.flakes.length; i++) {
@@ -615,7 +468,8 @@ export class SnowSystem {
       flutterTimer: 30,
       columnAccumulator: 0,
       wakeShiftRemaining: 0,
-      lastStirredFlight: -1,
+      wakePushDir: 1,
+      lastStirredWakeId: -1,
       colorIdx: 0,
       colorHex: SNOW_COLORS[0]!,
       canMoonSparkle: false,
@@ -643,10 +497,11 @@ export class SnowSystem {
     f.flutterTimer = randomInt(15, 89);
     f.columnAccumulator = (Math.random() - 0.5) * 0.5;
     f.wakeShiftRemaining = 0;
-    f.lastStirredFlight = -1;
+    f.wakePushDir = 1;
+    f.lastStirredWakeId = -1;
     f.colorIdx = Math.floor(Math.random() * SNOW_COLORS.length);
     f.colorHex = SNOW_COLORS[f.colorIdx]!;
-    f.canMoonSparkle = Math.random() < SCENE_TUNING.moon.sparkleEligibility;
+    f.canMoonSparkle = Math.random() < SHARED_WINTER_TUNING.moon.sparkleEligibility;
     f.ignoreTree = Math.random() < 0.35;
   }
 }

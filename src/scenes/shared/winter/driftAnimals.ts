@@ -1,7 +1,7 @@
-import { isSpanNearBezel, type DisplayLayout } from '../engine/displayLayout.ts';
-import type { SceneGrid } from '../engine/sceneGrid.ts';
-import type { ColorPalette, SpriteMatrix } from '../engine/types.ts';
-import { SCENE_TUNING } from './config.ts';
+import { isSpanNearBezel, type DisplayLayout } from '../../../engine/displayLayout.ts';
+import type { SceneGrid } from '../../../engine/sceneGrid.ts';
+import type { ColorPalette, SpriteMatrix } from '../../../engine/types.ts';
+import { SHARED_WINTER_TUNING } from './config.ts';
 import {
   ensureSnowDriftCache,
   evaluateForegroundCrestYAt,
@@ -55,9 +55,6 @@ export interface DriftAnimalSpot {
 /**
  * 10 retro winter & Christmas pixel-art animals (9 standard 15x14 + the cheeky 19x14
  * Santa Crocodile, all with crisp #1e293b outline matching Snowman, Santa & Presents).
- * Every pixel is clipped strictly behind the snowbank's grey contour lines (`gr < clipRow`)
- * so rows 0..12 emerge cleanly from behind gentle crests and row 13 tucks seamlessly behind
- * sloped drifts with zero floating gaps or foreground bleed.
  */
 export const DRIFT_ANIMAL_SPECIES: readonly DriftAnimalSpecies[] = [
   {
@@ -1047,6 +1044,32 @@ export const DRIFT_ANIMAL_SPECIES: readonly DriftAnimalSpecies[] = [
   },
 ];
 
+const WINTER_EXCLUDED_SPECIES = new Set<DriftAnimalSpeciesId>([
+  'crocodile', // Santa Crocodile (Christmas-only)
+  'robin',     // Christmas Robin (Christmas-only)
+  'reindeer',  // Red-nosed Baby Reindeer (Christmas-only)
+]);
+
+/**
+ * 7 non-holiday winter wildlife drift-peeking species for Pixel Winter
+ * (Snow Bunny, Red Fox, Winter Squirrel, Snowy Owlet, Baby Penguin, Woodland Mouse,
+ * and Polar Bear Cub wearing a cozy glacier-blue & frost-white winter scarf).
+ */
+export const WINTER_DRIFT_ANIMAL_SPECIES: readonly DriftAnimalSpecies[] = DRIFT_ANIMAL_SPECIES
+  .filter((s) => !WINTER_EXCLUDED_SPECIES.has(s.id))
+  .map((species) => {
+    if (species.id !== 'polarBear') return species;
+    return {
+      ...species,
+      palette: {
+        ...species.palette,
+        R: '#0284c7', // Cozy winter glacier-blue scarf
+        r: '#38bdf8', // Bright frost-blue stripe
+        G: '#e0f2fe', // Pale ice-white knit accent
+      },
+    };
+  });
+
 interface CompiledColorBatch {
   readonly color: string;
   readonly pixels: readonly { readonly sr: number; readonly sc: number }[];
@@ -1080,27 +1103,23 @@ function compileFrameBatches(
   return Array.from(byColor.entries(), ([color, pixels]) => ({ color, pixels }));
 }
 
-const COMPILED_FRAMES_BY_ID: Readonly<Record<DriftAnimalSpeciesId, CompiledAnimalFrames>> =
-  Object.fromEntries(
-    DRIFT_ANIMAL_SPECIES.map((species) => [
-      species.id,
-      {
-        idle: compileFrameBatches(species.frames.idle, species.palette),
-        twitch: compileFrameBatches(species.frames.twitch, species.palette),
-        waggleL: compileFrameBatches(species.frames.waggleL, species.palette),
-        waggleR: compileFrameBatches(species.frames.waggleR, species.palette),
-        blink: compileFrameBatches(species.frames.blink, species.palette),
-      },
-    ]),
-  ) as Record<DriftAnimalSpeciesId, CompiledAnimalFrames>;
+const compiledFramesCache = new WeakMap<DriftAnimalSpecies, CompiledAnimalFrames>();
 
-const SPECIES_BY_ID: Readonly<Record<DriftAnimalSpeciesId, DriftAnimalSpecies>> =
-  Object.fromEntries(DRIFT_ANIMAL_SPECIES.map((s) => [s.id, s])) as Record<
-    DriftAnimalSpeciesId,
-    DriftAnimalSpecies
-  >;
+function getCompiledFrames(species: DriftAnimalSpecies): CompiledAnimalFrames {
+  let compiled = compiledFramesCache.get(species);
+  if (!compiled) {
+    compiled = {
+      idle: compileFrameBatches(species.frames.idle, species.palette),
+      twitch: compileFrameBatches(species.frames.twitch, species.palette),
+      waggleL: compileFrameBatches(species.frames.waggleL, species.palette),
+      waggleR: compileFrameBatches(species.frames.waggleR, species.palette),
+      blink: compileFrameBatches(species.frames.blink, species.palette),
+    };
+    compiledFramesCache.set(species, compiled);
+  }
+  return compiled;
+}
 
-// Expressive 60Hz animation script (~3.6s loop of idle, double nose twitch, ear waggles, and blink)
 const ACTION_SCRIPT_FRAMES: readonly { readonly frame: DriftAnimalFrameKey; readonly frames: number }[] = [
   { frame: 'idle', frames: 26 },
   { frame: 'twitch', frames: 8 },
@@ -1123,9 +1142,10 @@ const ACTION_SCRIPT_FRAMES: readonly { readonly frame: DriftAnimalFrameKey; read
 
 const ACTION_SCRIPT_TOTAL_FRAMES = ACTION_SCRIPT_FRAMES.reduce((sum, step) => sum + step.frames, 0);
 
-/** Resolves the current expressive animation pose for a peeking animal at `stayElapsedFrames`. */
 export function pickDriftAnimalFrame(stayElapsedFrames: number): DriftAnimalFrameKey {
-  let cursor = ((stayElapsedFrames % ACTION_SCRIPT_TOTAL_FRAMES) + ACTION_SCRIPT_TOTAL_FRAMES) % ACTION_SCRIPT_TOTAL_FRAMES;
+  let cursor =
+    ((stayElapsedFrames % ACTION_SCRIPT_TOTAL_FRAMES) + ACTION_SCRIPT_TOTAL_FRAMES) %
+    ACTION_SCRIPT_TOTAL_FRAMES;
   for (const step of ACTION_SCRIPT_FRAMES) {
     if (cursor < step.frames) return step.frame;
     cursor -= step.frames;
@@ -1133,11 +1153,6 @@ export function pickDriftAnimalFrame(stayElapsedFrames: number): DriftAnimalFram
   return 'idle';
 }
 
-/**
- * Pure validation helper: determines whether `(layerIdx, centerCol)` is a valid,
- * visibly snow-covered, gentle-sloped snowdrift ridge location for a cute animal to pop up
- * cleanly behind the drift's grey contour lines without side clipping or floating gaps.
- */
 export function isValidDriftAnimalSpot(
   grid: SceneGrid,
   pattern: SnowDriftPattern,
@@ -1152,13 +1167,10 @@ export function isValidDriftAnimalSpot(
   const leftCol = centerCol - halfWidth;
   if (leftCol < 1 || leftCol + spriteWidth > grid.cols - 1) return false;
 
-  // Keep peeking animals cleanly off physical multi-monitor bezel seams
   if (layout && isSpanNearBezel(layout, centerCol, halfWidth, 1)) {
     return false;
   }
 
-  // Verify the entire sprite span sits along an unoccluded, snow-covered, gentle drift ridge
-  // whose grey contour line is clearly visible and stays within `maxClipSpan` rows vertically
   let minClipRow = Infinity;
   let maxClipRow = -Infinity;
   let visibleGreyCols = 0;
@@ -1176,7 +1188,6 @@ export function isValidDriftAnimalSpot(
     const clipRow = evaluateForegroundDriftClipRow(pattern, layerIdx, c, grid.rows);
     if (clipRow < DRIFT_ANIMAL_HEIGHT || clipRow > grid.rows - 2) return false;
 
-    // Require settled snow across the grey contour row + 2 rows above it (surfaceDepth >= 2)
     if (
       grid.getAccumulation(clipRow, c) === null ||
       grid.getAccumulation(clipRow - 1, c) === null ||
@@ -1197,7 +1208,6 @@ export function isValidDriftAnimalSpot(
   const clipSpan = maxClipRow - minClipRow;
   if (clipSpan > maxClipSpan) return false;
 
-  // Require a clearly visible, continuous grey drift line under the animal
   const anchorCrestRow = Math.round(
     grid.rows - 1 - evaluateForegroundCrestYAt(pattern, layerIdx, centerCol),
   );
@@ -1211,7 +1221,6 @@ export function isValidDriftAnimalSpot(
     return false;
   }
 
-  // Avoid T/V drift junctions where a steeper background hill emerges right through the animal's base/tail
   const targetLayer = pattern.layers[layerIdx];
   if (targetLayer) {
     for (let m = layerIdx + 1; m < pattern.layers.length; m++) {
@@ -1228,7 +1237,6 @@ export function isValidDriftAnimalSpot(
     }
   }
 
-  // Avoid popping directly on top of uncovered foreground structures (cabin, trees, snowman, presents)
   const baseTopRow =
     maxClipRow - (clipSpan >= 2 ? DRIFT_ANIMAL_HEIGHT : DRIFT_ANIMAL_PAW_END_ROW + 1);
   if (baseTopRow < 0) return false;
@@ -1241,9 +1249,8 @@ export function isValidDriftAnimalSpot(
     }
   }
 
-  // Keep multiple simultaneous animals nicely separated across the snowfield
   if (existingSpots && existingSpots.length > 0) {
-    const minDist = SCENE_TUNING.driftAnimals.minSpacingCols;
+    const minDist = SHARED_WINTER_TUNING.driftAnimals.minSpacingCols;
     for (const other of existingSpots) {
       const dist = Math.hypot(centerCol - other.centerCol, anchorCrestRow - other.anchorCrestRow);
       if (dist < minDist) return false;
@@ -1253,10 +1260,6 @@ export function isValidDriftAnimalSpot(
   return true;
 }
 
-/**
- * Scans the active `SnowDriftPattern` for all currently visible, snow-covered ridge
- * spots across the viewport (spreading naturally across the entire screen as snow fills up).
- */
 export function findVisibleDriftAnimalSpots(
   grid: SceneGrid,
   pattern: SnowDriftPattern,
@@ -1309,11 +1312,6 @@ export function findVisibleDriftAnimalSpots(
   return spots;
 }
 
-/**
- * Fast O(1)-amortized random probe for picking a single valid snowdrift spot without
- * allocating or scanning thousands of spots on 4K/dual-monitor viewports.
- * Falls back to `findVisibleDriftAnimalSpots` only when snow coverage is sparse.
- */
 function pickRandomDriftAnimalSpot(
   grid: SceneGrid,
   pattern: SnowDriftPattern,
@@ -1345,7 +1343,6 @@ function pickRandomDriftAnimalSpot(
   }
   if (candidateLayers.length === 0) return null;
 
-  // Fast path: 96 random probes find a uniformly distributed valid spot in < 0.05ms on 4K
   const colSpan = maxCol - minCol + 1;
   for (let attempt = 0; attempt < 96; attempt++) {
     const layerIdx = candidateLayers[Math.floor(rng() * candidateLayers.length)]!;
@@ -1369,7 +1366,6 @@ function pickRandomDriftAnimalSpot(
     }
   }
 
-  // Fallback for sparse/low-snow scenes where only a handful of drift spots exist
   const spots = findVisibleDriftAnimalSpots(
     grid,
     pattern,
@@ -1400,13 +1396,10 @@ interface ActiveDriftAnimal {
   ageFrames: number;
 }
 
-/**
- * Manages cute fuzzy winter & Christmas animals popping briefly up from behind
- * visible curved snow drift lines, twitching their noses / waggling their ears / blinking,
- * and ducking smoothly back behind the snow drift.
- */
 export class DriftAnimalSystem {
   private pixelSize: number;
+  private readonly speciesList: readonly DriftAnimalSpecies[];
+  private readonly speciesById: ReadonlyMap<DriftAnimalSpeciesId, DriftAnimalSpecies>;
   private activeAnimals: ActiveDriftAnimal[] = [];
   private speciesBag: DriftAnimalSpeciesId[] = [];
   private lastSpawnedSpeciesId: DriftAnimalSpeciesId | null = null;
@@ -1415,8 +1408,13 @@ export class DriftAnimalSystem {
   private spawnTimerFrames = 0;
   private pendingPairTimerFrames = 0;
 
-  constructor(pixelSize: number) {
+  constructor(
+    pixelSize: number,
+    speciesList: readonly DriftAnimalSpecies[] = DRIFT_ANIMAL_SPECIES,
+  ) {
     this.pixelSize = pixelSize;
+    this.speciesList = speciesList.length > 0 ? speciesList : DRIFT_ANIMAL_SPECIES;
+    this.speciesById = new Map(this.speciesList.map((s) => [s.id, s]));
     this.resetCycle();
   }
 
@@ -1424,8 +1422,12 @@ export class DriftAnimalSystem {
     this.pixelSize = pixelSize;
   }
 
+  public getAvailableSpecies(): readonly DriftAnimalSpecies[] {
+    return this.speciesList;
+  }
+
   public resetCycle(): void {
-    const cfg = SCENE_TUNING.driftAnimals;
+    const cfg = SHARED_WINTER_TUNING.driftAnimals;
     this.activeAnimals = [];
     this.hasSeenVisibleDrift = false;
     this.probeCooldownFrames = 30;
@@ -1450,10 +1452,6 @@ export class DriftAnimalSystem {
     }));
   }
 
-  /**
-   * Immediately pops a cute animal up along a visible snow drift line (for Event Preview).
-   * Always enforces the max 2 simultaneous animals cap (cycles oldest if already at 2).
-   */
   public triggerNow(
     grid: SceneGrid,
     driftPattern: SnowDriftPattern,
@@ -1461,7 +1459,7 @@ export class DriftAnimalSystem {
     forcedSpeciesId?: DriftAnimalSpeciesId,
     rng: () => number = Math.random,
   ): string {
-    const cfg = SCENE_TUNING.driftAnimals;
+    const cfg = SHARED_WINTER_TUNING.driftAnimals;
     if (this.activeAnimals.length >= cfg.maxActive) {
       this.activeAnimals.shift();
     }
@@ -1483,9 +1481,8 @@ export class DriftAnimalSystem {
     layout?: DisplayLayout,
     rng: () => number = Math.random,
   ): void {
-    const cfg = SCENE_TUNING.driftAnimals;
+    const cfg = SHARED_WINTER_TUNING.driftAnimals;
 
-    // 1. Advance active animals and retire completed pop-down animations
     for (let i = this.activeAnimals.length - 1; i >= 0; i--) {
       const a = this.activeAnimals[i]!;
       a.ageFrames++;
@@ -1494,7 +1491,6 @@ export class DriftAnimalSystem {
       }
     }
 
-    // 2. Staggered second friend (keeps simultaneous active count strictly <= maxActive)
     if (this.pendingPairTimerFrames > 0) {
       this.pendingPairTimerFrames--;
       if (this.pendingPairTimerFrames === 0 && this.activeAnimals.length < cfg.maxActive) {
@@ -1502,7 +1498,6 @@ export class DriftAnimalSystem {
       }
     }
 
-    // 3. Before any snow drift line has been revealed, gently probe once per second
     if (!this.hasSeenVisibleDrift) {
       if (this.probeCooldownFrames > 0) {
         this.probeCooldownFrames--;
@@ -1528,7 +1523,6 @@ export class DriftAnimalSystem {
       return;
     }
 
-    // 4. ~30-second ambient peek timer (~22.5–37.5s, averaging ~30s)
     if (this.spawnTimerFrames > 0) {
       this.spawnTimerFrames--;
       return;
@@ -1541,7 +1535,6 @@ export class DriftAnimalSystem {
 
     const spawned = this.spawnAnimal(grid, driftPattern, layout, undefined, rng);
     if (!spawned) {
-      // Snow may have just reset or be temporarily blocked; retry softly in 2 seconds
       this.spawnTimerFrames = 120;
       return;
     }
@@ -1549,7 +1542,6 @@ export class DriftAnimalSystem {
     this.spawnTimerFrames =
       cfg.spawnIntervalMinFrames + Math.floor(rng() * cfg.spawnIntervalRangeFrames);
 
-    // Occasionally bring out a second friend shortly after so up to 2 animals peek together
     if (
       this.activeAnimals.length < cfg.maxActive &&
       this.pendingPairTimerFrames <= 0 &&
@@ -1560,7 +1552,6 @@ export class DriftAnimalSystem {
     }
   }
 
-  /** Renders all active peeking animals, clipped strictly behind their curved grey snow drift lines. */
   public render(ctx: CanvasRenderingContext2D, grid: SceneGrid): void {
     if (this.activeAnimals.length === 0) return;
     const ps = this.pixelSize;
@@ -1586,7 +1577,7 @@ export class DriftAnimalSystem {
 
       if (hideRows >= DRIFT_ANIMAL_HEIGHT) continue;
 
-      const batches = COMPILED_FRAMES_BY_ID[animal.species.id][frameKey];
+      const batches = getCompiledFrames(animal.species)[frameKey];
       const topRow = animal.baseTopRow + hideRows;
 
       for (let b = 0; b < batches.length; b++) {
@@ -1601,7 +1592,6 @@ export class DriftAnimalSystem {
           if (gc < 0 || gc >= grid.cols || gr < 0 || gr >= grid.rows) continue;
           if (grid.isForeground(gr, gc)) continue;
 
-          // Keep every single animal pixel strictly above/behind the foreground drift's grey lines
           const clipRow = animal.clipRows[drawSc] ?? animal.anchorCrestRow;
           if (gr >= clipRow) continue;
 
@@ -1617,7 +1607,7 @@ export class DriftAnimalSystem {
 
   private ensureSpeciesBag(rng: () => number): void {
     if (this.speciesBag.length > 0) return;
-    this.speciesBag = DRIFT_ANIMAL_SPECIES.map((s) => s.id);
+    this.speciesBag = this.speciesList.map((s) => s.id);
     for (let i = this.speciesBag.length - 1; i > 0; i--) {
       const j = Math.floor(rng() * (i + 1));
       const tmp = this.speciesBag[i]!;
@@ -1628,8 +1618,11 @@ export class DriftAnimalSystem {
 
   private findCandidateBagIndex(maxWidth?: number): number {
     const activeIds = new Set(this.activeAnimals.map((a) => a.species.id));
-    const fitsWidth = (id: DriftAnimalSpeciesId): boolean =>
-      maxWidth === undefined || getDriftAnimalWidth(SPECIES_BY_ID[id]!) <= maxWidth;
+    const fitsWidth = (id: DriftAnimalSpeciesId): boolean => {
+      const sp = this.speciesById.get(id);
+      if (!sp) return false;
+      return maxWidth === undefined || getDriftAnimalWidth(sp) <= maxWidth;
+    };
 
     let pickIdx = this.speciesBag.findIndex(
       (id) => !activeIds.has(id) && id !== this.lastSpawnedSpeciesId && fitsWidth(id),
@@ -1650,7 +1643,7 @@ export class DriftAnimalSystem {
     forcedSpeciesId: DriftAnimalSpeciesId | undefined,
     rng: () => number,
   ): ActiveDriftAnimal | null {
-    const cfg = SCENE_TUNING.driftAnimals;
+    const cfg = SHARED_WINTER_TUNING.driftAnimals;
     if (this.activeAnimals.length >= cfg.maxActive) return null;
 
     const existingSpots = this.getActiveSpots();
@@ -1659,13 +1652,14 @@ export class DriftAnimalSystem {
     let species: DriftAnimalSpecies;
     let bagIdxToConsume = -1;
 
-    if (forcedSpeciesId && SPECIES_BY_ID[forcedSpeciesId]) {
-      species = SPECIES_BY_ID[forcedSpeciesId]!;
+    const forced = forcedSpeciesId ? this.speciesById.get(forcedSpeciesId) : undefined;
+    if (forced) {
+      species = forced;
     } else {
       this.ensureSpeciesBag(rng);
       bagIdxToConsume = this.findCandidateBagIndex();
       if (bagIdxToConsume < 0) return null;
-      species = SPECIES_BY_ID[this.speciesBag[bagIdxToConsume]!]!;
+      species = this.speciesById.get(this.speciesBag[bagIdxToConsume]!)!;
     }
 
     let width = getDriftAnimalWidth(species);
@@ -1680,7 +1674,6 @@ export class DriftAnimalSystem {
       rng,
     );
 
-    // On compact/low-snow viewports where no ultra-gentle (<=2 row) ridge fits, allow up to 3-row slope
     if (!chosenSpot) {
       chosenSpot = pickRandomDriftAnimalSpot(
         grid,
@@ -1694,11 +1687,10 @@ export class DriftAnimalSystem {
       );
     }
 
-    // If a wide animal (e.g. 19x14 Santa Crocodile) can't fit any tight gap, fall back to standard 15x14
     if (!chosenSpot && width > DRIFT_ANIMAL_WIDTH && !forcedSpeciesId) {
       const narrowIdx = this.findCandidateBagIndex(DRIFT_ANIMAL_WIDTH);
       if (narrowIdx >= 0) {
-        species = SPECIES_BY_ID[this.speciesBag[narrowIdx]!]!;
+        species = this.speciesById.get(this.speciesBag[narrowIdx]!)!;
         bagIdxToConsume = narrowIdx;
         width = getDriftAnimalWidth(species);
         chosenSpot = pickRandomDriftAnimalSpot(
@@ -1752,9 +1744,6 @@ export class DriftAnimalSystem {
     }
 
     const clipSpan = maxClipRow - minClipRow;
-    // Anchor flush behind the deepest grey contour row across the animal's footprint:
-    // flat/1-row ridges show rows 0..12 with row 13 tucked; 2–3 row slopes anchor row 13 flush
-    // so the downhill side never floats above the snow drift.
     const baseTopRow =
       maxClipRow - (clipSpan >= 2 ? DRIFT_ANIMAL_HEIGHT : DRIFT_ANIMAL_PAW_END_ROW + 1);
 

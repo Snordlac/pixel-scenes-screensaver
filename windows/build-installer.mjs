@@ -31,6 +31,13 @@ const publisher = config.publisher ?? 'Pixel Screensavers';
 const description = config.description ?? pkg.description ?? '';
 const defaultExitOnMouseMove = Boolean(config.defaultExitOnMouseMove);
 const defaultMultiMonitorMode = config.defaultMultiMonitorMode === 'primary' ? 'primary' : 'span';
+const defaultRotationMode = ['auto-date', 'fixed', 'on-reset', 'timed'].includes(
+  String(config.defaultRotationMode ?? '').toLowerCase(),
+)
+  ? String(config.defaultRotationMode).toLowerCase()
+  : 'auto-date';
+const defaultSceneId = String(config.defaultSceneId ?? 'winter').toLowerCase();
+const defaultRotationIntervalMinutes = Number(config.defaultRotationIntervalMinutes ?? 10);
 const defaultTimeoutSeconds = Number(config.defaultTimeoutSeconds ?? 300);
 const defaultTimeoutMinutes = Math.max(1, Math.round(defaultTimeoutSeconds / 60));
 const appIdGuid = String(config.appId ?? '').replace(/^\{|\}$/g, '');
@@ -132,6 +139,9 @@ namespace PixelScreensaverHost
         public const string VirtualHost = "${escapeCSharp(virtualHost)}";
         public const bool DefaultExitOnMouseMove = ${defaultExitOnMouseMove ? 'true' : 'false'};
         public const string DefaultMultiMonitorMode = "${escapeCSharp(defaultMultiMonitorMode)}";
+        public const string DefaultRotationMode = "${escapeCSharp(defaultRotationMode)}";
+        public const string DefaultSceneId = "${escapeCSharp(defaultSceneId)}";
+        public const int DefaultRotationIntervalMinutes = ${defaultRotationIntervalMinutes};
     }
 }
 `;
@@ -194,6 +204,9 @@ const isccArgs = [
   `/DDefaultTimeoutMin=${defaultTimeoutMinutes}`,
   `/DDefaultExitOnMouseMove=${defaultExitOnMouseMove ? '1' : '0'}`,
   `/DDefaultMultiMonitorMode=${defaultMultiMonitorMode}`,
+  `/DDefaultRotationMode=${defaultRotationMode}`,
+  `/DDefaultSceneId=${defaultSceneId}`,
+  `/DDefaultRotationIntervalMinutes=${defaultRotationIntervalMinutes}`,
   `/DStagingDir=${stagingDir}`,
   `/DVendorDir=${vendorDir}`,
   `/DIconFile=${iconPath}`,
