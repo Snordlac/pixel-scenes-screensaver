@@ -1,7 +1,7 @@
 {
   "name": "pixel-scenes-screensaver",
   "private": false,
-  "version": "1.6.0",
+  "version": "1.6.1",
   "license": "MIT",
   "description": "Retro 90s pixel-art multi-scene HTML5 Canvas & WebView2 Windows screensaver (Pixel Christmas & Pixel Winter; Spring, Summer & Autumn planned).",
   "type": "module",

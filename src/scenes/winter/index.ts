@@ -9,6 +9,8 @@ import { WINTER_HUD_SCHEMA } from './hudConfig.ts';
 import { WinterScene } from './winterScene.ts';
 
 export * from './config.ts';
+export * from './foxSprites.ts';
+export * from './foxController.ts';
 export * from './sprites.ts';
 export * from './winterCharacters.ts';
 export * from './hudConfig.ts';

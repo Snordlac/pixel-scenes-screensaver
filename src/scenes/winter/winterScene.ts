@@ -30,6 +30,7 @@ import {
   WINTER_MULTISCREEN_CHANNEL_NAME,
   type WinterUserSettings,
 } from './config.ts';
+import type { FoxAnimationId } from './foxSprites.ts';
 import {
   SNOWMAN_WINTER_COLORS,
   WINTER_AURORA_RIBBONS,
@@ -292,8 +293,14 @@ export class WinterScene implements ManagedScreensaverScene<WinterUserSettings> 
       this.settings,
       activeWind,
     );
-    this.wildlife.step(this.grid, activeWind, this.layout);
     this.driftAnimals.step(this.grid, this.snow.getDriftPattern(), this.layout);
+    this.wildlife.step(
+      this.grid,
+      activeWind,
+      this.layout,
+      this.snow.getDriftPattern(),
+      this.driftAnimals,
+    );
 
     const reachedFullReset = this.snow.step(
       this.grid,
@@ -348,6 +355,7 @@ export class WinterScene implements ManagedScreensaverScene<WinterUserSettings> 
       this.twinkleTime,
     );
     this.driftAnimals.render(ctx, this.grid);
+    this.wildlife.renderGroundWildlife(ctx, this.grid, this.twinkleTime);
     this.structures.renderStructureOverlays(
       ctx,
       this.grid,
@@ -356,7 +364,6 @@ export class WinterScene implements ManagedScreensaverScene<WinterUserSettings> 
     );
     this.structures.renderChimneySmoke(ctx, this.grid.cols, this.grid.rows);
     this.wildlife.renderSkyWildlife(ctx, this.twinkleTime);
-    this.wildlife.renderGroundWildlife(ctx, this.grid.cols, this.grid.rows, this.twinkleTime);
     this.snow.renderFallingSnow(ctx, this.sky.getMoonCenterCol(), this.twinkleTime);
   }
 
@@ -387,12 +394,20 @@ export class WinterScene implements ManagedScreensaverScene<WinterUserSettings> 
     return this.structures.getPlacedWinterTrees();
   }
 
+  public getPlacedCabinVariant(): ReturnType<GroundStructureSystem['getPlacedCabinVariant']> {
+    return this.structures.getPlacedCabinVariant();
+  }
+
   public getAvailableDriftSpeciesIds(): DriftAnimalSpeciesId[] {
     return this.driftAnimals.getAvailableSpecies().map((s) => s.id);
   }
 
   public getOwlFlightState() {
     return this.wildlife.getOwlFlightState();
+  }
+
+  public getFoxState() {
+    return this.wildlife.getFoxState();
   }
 
   // --- Dev / Preview Event Triggers ---
@@ -402,7 +417,32 @@ export class WinterScene implements ManagedScreensaverScene<WinterUserSettings> 
   }
 
   public triggerRedFox(): string {
-    return this.wildlife.triggerRedFox(this.grid, this.layout);
+    return this.wildlife.triggerRedFox(this.grid, this.layout, this.snow.getDriftPattern());
+  }
+
+  public triggerFoxNextAction(): string {
+    return this.wildlife.triggerFoxNextAction(
+      this.grid,
+      this.layout,
+      this.snow.getDriftPattern(),
+    );
+  }
+
+  public triggerFoxEasterEgg(): string {
+    return this.wildlife.triggerFoxEasterEgg(
+      this.grid,
+      this.layout,
+      this.snow.getDriftPattern(),
+    );
+  }
+
+  public triggerFoxAnimation(animId: FoxAnimationId): boolean {
+    return this.wildlife.triggerFoxAnimation(
+      animId,
+      this.grid,
+      this.layout,
+      this.snow.getDriftPattern(),
+    );
   }
 
   public triggerWoodlandStag(): string {
@@ -461,8 +501,25 @@ export class WinterScene implements ManagedScreensaverScene<WinterUserSettings> 
       {
         id: 'red-fox',
         label: 'Winter Red Fox',
-        description: 'Send a Winter Red Fox trotting across the live snowdrifts with frosty breath',
+        description:
+          'Send the Woodland Classic Red Fox onto the snowdrifts (or click again to jump to its next action)',
         run: () => this.triggerRedFox(),
+      },
+      {
+        id: 'fox-next-action',
+        label: 'Fox: Next Action',
+        description:
+          'Cycle sequentially through all 23 Woodland Red Fox animations in situ (Hunting, Sleep, Play & Easter Eggs)',
+        variant: 'accent',
+        run: () => this.triggerFoxNextAction(),
+      },
+      {
+        id: 'fox-easter-egg',
+        label: 'Fox: Easter Egg',
+        description:
+          'Cycle directly through all 7 Red Fox Easter Eggs (Chair & Cigar, Snow-Dive, Dizzy Chase, Cocoa, Sneeze, Sculptor, Robin Hood)',
+        variant: 'accent',
+        run: () => this.triggerFoxEasterEgg(),
       },
       {
         id: 'woodland-stag',
@@ -536,7 +593,8 @@ export class WinterScene implements ManagedScreensaverScene<WinterUserSettings> 
   public getDiagnostics(): SceneDiagnostics {
     const activeBadges: string[] = [];
     if (this.wildlife.isOwlActive()) activeBadges.push('Snowy Owl');
-    if (this.wildlife.isFoxActive()) activeBadges.push('Red Fox');
+    const foxBadge = this.wildlife.getFoxActiveBadge();
+    if (foxBadge) activeBadges.push(foxBadge);
     if (this.wildlife.isStagActive()) activeBadges.push('Stag');
     if (this.sky.isShootingStarActive()) activeBadges.push('Star');
     if (this.structures.isCabinDoorOpen()) activeBadges.push('Cabin');

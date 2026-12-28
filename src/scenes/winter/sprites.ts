@@ -6,6 +6,7 @@ import {
 } from '../shared/winter/sprites.ts';
 
 export * from '../shared/winter/sprites.ts';
+export * from './foxSprites.ts';
 
 export const OWL_WINGBEAT_FRAME_COUNT = 8;
 export const OWL_FRAME_WRIST_FOLD = 5;
@@ -352,70 +353,6 @@ export const SNOWY_OWL_COLORS: ColorPalette = {
   T: '#475569', // Sturdy dark talons
 };
 
-// 21x13 Pixel Art Winter Red Fox (facing right; walkA, walkB, alert pause)
-export const WINTER_FOX_FRAMES: readonly SpriteMatrix[] = [
-  // Frame 0: Extended trot stride
-  [
-    '..............K..K...',
-    '.............KTKKTK..',
-    '.............KOTOTK..',
-    '............KLOOOOK..',
-    '.KKK.......KLLOOEOOK.',
-    'KWWWK.KKKKKLLOOOOOEEK',
-    'KWWSKKLOOOOOOOOWWWKK.',
-    '.KKOOLOOOOOOOOOWSK...',
-    '...KKOOdOOOOOdWSK....',
-    '.....KddKKKKKddK.....',
-    '....KTK.KTK.KTK.KTK..',
-    '...KTK...KTK..KTK.KTK',
-    '...KK.....KK...KK..KK',
-  ],
-  // Frame 1: Gathered trot stride + lifted fluffy tail
-  [
-    '..............K..K...',
-    '.............KTKKTK..',
-    '.............KOTOTK..',
-    '.KKK........KLOOOOK..',
-    'KWWWK......KLLOOEOOK.',
-    'KWWSKKKKKKKLLOOOOOEEK',
-    '.KKOOLOOOOOOOOOWWWKK.',
-    '...KKOOOOOOOOOOWSK...',
-    '....KOOdOOOOOdWSK....',
-    '.....KddKKKKKddK.....',
-    '.....KTKKTK.KTKKTK...',
-    '......KTKK...KTKK....',
-    '......KKK....KKK.....',
-  ],
-  // Frame 2: Alert winter pause (head perked up, ready for frosty breath puff)
-  [
-    '...............K..K..',
-    '..............KTKKTK.',
-    '..............KOTOTK.',
-    '.............KLOOOOK.',
-    '............KLLOOEOOK',
-    '.KKK..KKKKKKLOOOOOEEK',
-    'KWWWKLOOOOOOOOOOWWKK.',
-    'KWWSKOOOOOOOOOOWSK...',
-    '.KKOOdOOOOOOOdWSK....',
-    '...KKddKKKKKKddK.....',
-    '.....KTK.KTK.KTK.KTK.',
-    '.....KTK.KTK.KTK.KTK.',
-    '.....KK...KK..KK..KK.',
-  ],
-];
-
-export const WINTER_FOX_COLORS: ColorPalette = {
-  K: '#1e293b', // Crisp dark slate outline
-  O: '#ea580c', // Rich russet-orange winter coat
-  L: '#fb923c', // Warm sunlit orange highlight
-  d: '#c2410c', // Deep shaded flank
-  W: '#ffffff', // Pure white tail tip, cheeks & ruff
-  S: '#e2e8f0', // Soft shaded white undercoat
-  T: '#334155', // Charcoal dark-stocking legs & ear tips
-  t: '#475569', // Subtle leg highlight
-  E: '#0f172a', // Dark eye & snout nose
-};
-
 // 25x24 Pixel Art Woodland Stag (facing right; strideA, strideB, noble pause)
 export const WOODLAND_STAG_FRAMES: readonly SpriteMatrix[] = [
   // Frame 0: Calm walking stride A
@@ -518,8 +455,6 @@ export const WOODLAND_STAG_COLORS: ColorPalette = {
 export interface BakedWinterSprites extends BakedWinterSkySprites {
   readonly owlRightFrames: readonly HTMLCanvasElement[];
   readonly owlLeftFrames: readonly HTMLCanvasElement[];
-  readonly foxRightFrames: readonly HTMLCanvasElement[];
-  readonly foxLeftFrames: readonly HTMLCanvasElement[];
   readonly stagRightFrames: readonly HTMLCanvasElement[];
   readonly stagLeftFrames: readonly HTMLCanvasElement[];
 }
@@ -533,12 +468,6 @@ export function bakeWinterSprites(pixelSize: number): BakedWinterSprites {
     ),
     owlLeftFrames: SNOWY_OWL_FRAMES.map((frame) =>
       bakeSpriteCanvas(frame, SNOWY_OWL_COLORS, pixelSize, true),
-    ),
-    foxRightFrames: WINTER_FOX_FRAMES.map((frame) =>
-      bakeSpriteCanvas(frame, WINTER_FOX_COLORS, pixelSize, false),
-    ),
-    foxLeftFrames: WINTER_FOX_FRAMES.map((frame) =>
-      bakeSpriteCanvas(frame, WINTER_FOX_COLORS, pixelSize, true),
     ),
     stagRightFrames: WOODLAND_STAG_FRAMES.map((frame) =>
       bakeSpriteCanvas(frame, WOODLAND_STAG_COLORS, pixelSize, false),

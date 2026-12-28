@@ -4,7 +4,11 @@ import type { SceneGrid } from '../../engine/sceneGrid.ts';
 import { drawGridPixel } from '../../engine/spriteBaker.ts';
 import type { ParticleWakeZone } from '../../engine/types.ts';
 import type { EffectiveWindState } from '../../engine/weather.ts';
+import type { DriftAnimalSystem } from '../shared/winter/driftAnimals.ts';
+import type { SnowDriftPattern } from '../shared/winter/snowDrifts.ts';
 import { WINTER_SCENE_TUNING } from './config.ts';
+import { WinterFoxController, type FoxStateSnapshot } from './foxController.ts';
+import type { FoxAnimationId } from './foxSprites.ts';
 import {
   OWL_FRAME_PULL_UP_FLARE,
   OWL_FRAME_SERENE_GLIDE,
@@ -12,7 +16,6 @@ import {
   OWL_FRAME_WRIST_FOLD,
   OWL_WINGBEAT_FRAME_COUNT,
   SNOWY_OWL_FRAMES,
-  WINTER_FOX_FRAMES,
   WOODLAND_STAG_FRAMES,
   type BakedWinterSprites,
 } from './sprites.ts';
@@ -86,18 +89,8 @@ export class WinterWildlifeSystem {
   private owlFlightId = 0;
   private owlCooldownTimer = 700;
 
-  // Trotting Winter Red Fox state
-  private readonly fox: GroundWalkerState = {
-    active: false,
-    dir: 1,
-    phase: 'entering',
-    colFloat: -24,
-    pauseCol: 20,
-    pauseTimer: 0,
-    footRowFloat: 0,
-    cooldownTimer: 1000,
-    breathCooldown: 0,
-  };
+  // Multi-behavior Woodland Classic Red Fox controller (23 smooth animations)
+  private readonly foxController: WinterFoxController;
 
   // Walking Woodland Stag state
   private readonly stag: GroundWalkerState = {
@@ -117,25 +110,24 @@ export class WinterWildlifeSystem {
   constructor(pixelSize: number, sprites: BakedWinterSprites | null) {
     this.pixelSize = pixelSize;
     this.sprites = sprites;
+    this.foxController = new WinterFoxController(pixelSize);
   }
 
   public setPixelScale(pixelSize: number, sprites: BakedWinterSprites | null): void {
     this.pixelSize = pixelSize;
     this.sprites = sprites;
+    this.foxController.setPixelScale(pixelSize);
   }
 
   public resetCycle(): void {
     const owlCfg = WINTER_SCENE_TUNING.snowyOwl;
-    const foxCfg = WINTER_SCENE_TUNING.redFox;
     const stagCfg = WINTER_SCENE_TUNING.woodlandStag;
 
     this.owlActive = false;
     this.owlCooldownTimer =
       owlCfg.initialDelayMin + Math.floor(Math.random() * owlCfg.initialDelayRange);
 
-    this.fox.active = false;
-    this.fox.cooldownTimer =
-      foxCfg.initialDelayMin + Math.floor(Math.random() * foxCfg.initialDelayRange);
+    this.foxController.resetCycle();
 
     this.stag.active = false;
     this.stag.cooldownTimer =
@@ -160,7 +152,15 @@ export class WinterWildlifeSystem {
   }
 
   public isFoxActive(): boolean {
-    return this.fox.active;
+    return this.foxController.isActive();
+  }
+
+  public getFoxState(): FoxStateSnapshot {
+    return this.foxController.getStateSnapshot();
+  }
+
+  public getFoxActiveBadge(): string | null {
+    return this.foxController.getActiveBadge();
   }
 
   public isStagActive(): boolean {
@@ -203,22 +203,58 @@ export class WinterWildlifeSystem {
     return `Snowy Owl soaring ${this.owlDir > 0 ? 'east' : 'west'}!`;
   }
 
-  public triggerRedFox(grid: SceneGrid, layout?: DisplayLayout): string {
-    if (this.fox.active) {
-      return 'Winter Red Fox is already on the snowdrifts';
-    }
-    const started = this.startGroundWalker(
-      this.fox,
-      WINTER_FOX_FRAMES[0]?.[0]?.length ?? 21,
-      WINTER_FOX_FRAMES[0]?.length ?? 13,
-      WINTER_SCENE_TUNING.redFox.pauseFrames,
+  public triggerRedFox(
+    grid: SceneGrid,
+    layout?: DisplayLayout,
+    driftPattern?: SnowDriftPattern,
+  ): string {
+    return this.foxController.triggerVisit(
       grid,
       layout,
       this.stag.active ? this.stag.pauseCol : undefined,
+      driftPattern,
     );
-    return started
-      ? `Winter Red Fox trotting ${this.fox.dir > 0 ? 'east' : 'west'}!`
-      : 'Snow too deep or viewport too small for Red Fox';
+  }
+
+  public triggerFoxNextAction(
+    grid: SceneGrid,
+    layout?: DisplayLayout,
+    driftPattern?: SnowDriftPattern,
+  ): string {
+    return this.foxController.cycleNextAnimation(
+      grid,
+      layout,
+      this.stag.active ? this.stag.pauseCol : undefined,
+      driftPattern,
+    );
+  }
+
+  public triggerFoxEasterEgg(
+    grid: SceneGrid,
+    layout?: DisplayLayout,
+    driftPattern?: SnowDriftPattern,
+  ): string {
+    return this.foxController.cycleNextEasterEgg(
+      grid,
+      layout,
+      this.stag.active ? this.stag.pauseCol : undefined,
+      driftPattern,
+    );
+  }
+
+  public triggerFoxAnimation(
+    animId: FoxAnimationId,
+    grid: SceneGrid,
+    layout?: DisplayLayout,
+    driftPattern?: SnowDriftPattern,
+  ): boolean {
+    return this.foxController.triggerSpecificAnimation(
+      animId,
+      grid,
+      layout,
+      this.stag.active ? this.stag.pauseCol : undefined,
+      driftPattern,
+    );
   }
 
   public triggerWoodlandStag(grid: SceneGrid, layout?: DisplayLayout): string {
@@ -232,7 +268,7 @@ export class WinterWildlifeSystem {
       WINTER_SCENE_TUNING.woodlandStag.pauseFrames,
       grid,
       layout,
-      this.fox.active ? this.fox.pauseCol : undefined,
+      this.foxController.getActiveCol(),
     );
     return started
       ? `Woodland Stag striding ${this.stag.dir > 0 ? 'east' : 'west'}!`
@@ -243,9 +279,19 @@ export class WinterWildlifeSystem {
     grid: SceneGrid,
     effectiveWind: EffectiveWindState,
     layout?: DisplayLayout,
+    driftPattern?: SnowDriftPattern,
+    driftAnimals?: DriftAnimalSystem,
   ): void {
     this.stepOwl(grid);
-    this.stepFox(grid, effectiveWind, layout);
+    this.foxController.step(
+      grid,
+      effectiveWind,
+      layout,
+      this.stag.active ? this.stag.pauseCol : undefined,
+      driftPattern,
+      this.owlActive ? this.getOwlFlightState() : undefined,
+      driftAnimals,
+    );
     this.stepStag(grid, effectiveWind, layout);
     this.stepBreathPuffs(effectiveWind);
   }
@@ -263,14 +309,16 @@ export class WinterWildlifeSystem {
 
   public renderGroundWildlife(
     ctx: CanvasRenderingContext2D,
-    cols: number,
-    rows: number,
+    grid: SceneGrid,
     twinkleTime: number,
   ): void {
     const ps = this.pixelSize;
+    const cols = grid.cols;
+    const rows = grid.rows;
 
-    // Render Stag behind Fox if both happen to cross
+    // Render Stag behind Fox (and behind village/trees via structure occlusion)
     if (this.stag.active && this.sprites) {
+      const spriteW = WOODLAND_STAG_FRAMES[0]?.[0]?.length ?? 25;
       const spriteH = WOODLAND_STAG_FRAMES[0]?.length ?? 24;
       const leftCol = Math.round(this.stag.colFloat);
       const bottomRow = Math.max(spriteH, Math.min(rows - 1, Math.round(this.stag.footRowFloat)));
@@ -282,23 +330,13 @@ export class WinterWildlifeSystem {
           ? this.sprites.stagRightFrames[frameIdx]!
           : this.sprites.stagLeftFrames[frameIdx]!;
       ctx.drawImage(canvas, leftCol * ps, topRow * ps);
+      grid.drawStructuresOverRect(ctx, leftCol, topRow, leftCol + spriteW - 1, bottomRow);
     }
 
-    if (this.fox.active && this.sprites) {
-      const spriteH = WINTER_FOX_FRAMES[0]?.length ?? 13;
-      const leftCol = Math.round(this.fox.colFloat);
-      const bottomRow = Math.max(spriteH, Math.min(rows - 1, Math.round(this.fox.footRowFloat)));
-      const topRow = bottomRow - spriteH + 1;
-      const frameIdx =
-        this.fox.phase === 'pausing' ? 2 : Math.floor(twinkleTime / 7) % 2;
-      const canvas =
-        this.fox.dir > 0
-          ? this.sprites.foxRightFrames[frameIdx]!
-          : this.sprites.foxLeftFrames[frameIdx]!;
-      ctx.drawImage(canvas, leftCol * ps, topRow * ps);
-    }
+    // Render Woodland Classic Red Fox (+ translucent FX & lingering snow-fox sculpture, behind village/trees)
+    this.foxController.render(ctx, grid);
 
-    // Render soft frosty breath clouds rising into the cold winter air
+    // Render soft frosty breath clouds rising into the cold winter air (masked behind village/trees)
     for (let i = 0; i < this.breathPuffs.length; i++) {
       const p = this.breathPuffs[i]!;
       const lifeRatio = p.age / p.maxAge;
@@ -312,6 +350,7 @@ export class WinterWildlifeSystem {
         const softStep = Math.max(1, Math.floor(step * 0.6));
         drawGridPixel(ctx, gc, gr - 1, BREATH_RGBA_LUT[softStep]!, ps, cols, rows);
       }
+      grid.drawStructuresOverRect(ctx, gc, gr - 1, gc, gr);
     }
   }
 
@@ -522,6 +561,9 @@ export class WinterWildlifeSystem {
       }
       const footRow = grid.getSurfaceRowAt(centerCol);
       if (footRow < spriteH + 3) continue;
+      if (attempt < 24 && grid.getStructure(Math.max(0, Math.round(footRow) - 10), centerCol) !== null) {
+        continue;
+      }
       chosenPauseCol = candidate;
       break;
     }
@@ -539,50 +581,6 @@ export class WinterWildlifeSystem {
       clamp(Math.round(walker.colFloat) + halfW, 0, grid.cols - 1),
     );
     return true;
-  }
-
-  private stepFox(
-    grid: SceneGrid,
-    effectiveWind: EffectiveWindState,
-    layout?: DisplayLayout,
-  ): void {
-    const cfg = WINTER_SCENE_TUNING.redFox;
-    const spriteW = WINTER_FOX_FRAMES[0]?.[0]?.length ?? 21;
-    const spriteH = WINTER_FOX_FRAMES[0]?.length ?? 13;
-
-    if (!this.fox.active) {
-      if (--this.fox.cooldownTimer <= 0) {
-        const started = this.startGroundWalker(
-          this.fox,
-          spriteW,
-          spriteH,
-          cfg.pauseFrames,
-          grid,
-          layout,
-          this.stag.active ? this.stag.pauseCol : undefined,
-        );
-        if (!started) {
-          this.fox.cooldownTimer = 180;
-        }
-      }
-      return;
-    }
-
-    const finished = this.advanceWalker(
-      this.fox,
-      cfg.speed,
-      spriteW,
-      spriteH,
-      grid,
-      effectiveWind,
-      // Fox muzzle offset in pause frame: right-facing col +20, row +5; left-facing col 0, row +5
-      this.fox.dir > 0 ? spriteW : -1,
-      5,
-    );
-    if (finished) {
-      this.fox.cooldownTimer =
-        cfg.repeatDelayMin + Math.floor(Math.random() * cfg.repeatDelayRange);
-    }
   }
 
   private stepStag(
@@ -603,7 +601,7 @@ export class WinterWildlifeSystem {
           cfg.pauseFrames,
           grid,
           layout,
-          this.fox.active ? this.fox.pauseCol : undefined,
+          this.foxController.getActiveCol(),
         );
         if (!started) {
           this.stag.cooldownTimer = 180;

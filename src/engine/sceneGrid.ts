@@ -1,7 +1,7 @@
 import type { ColorPalette, GroundInterval, SpriteMatrix } from './types.ts';
 
 export interface StampSpriteOptions {
-  /** Number of bottom rows where accumulation (snow/leaves) may pile up in front of the structure. */
+  /** Number of bottom rows where accumulation (snow/leaves) may pile up in front of the structure (default 0: full sprite stays visible). */
   snowyBaseRows?: number;
   /** Whether to clear any existing accumulation cells occupied by the sprite. */
   clearAccumulation?: boolean;
@@ -201,11 +201,12 @@ export class SceneGrid {
     options: StampSpriteOptions = {},
   ): void {
     const {
-      snowyBaseRows = 2,
+      snowyBaseRows = 0,
       clearAccumulation = false,
       preserveExistingStructures = false,
       onPixel,
     } = options;
+    const clampedBaseRows = Math.max(0, snowyBaseRows);
 
     const height = sprite.length;
     const width = sprite[0]?.length ?? 0;
@@ -226,7 +227,7 @@ export class SceneGrid {
         if (preserveExistingStructures && this.structures[gr]![gc] !== null) continue;
 
         this.structures[gr]![gc] = color;
-        if (r < height - snowyBaseRows) {
+        if (r < height - clampedBaseRows) {
           this.foregroundMask[gr]![gc] = true;
         }
         if (clearAccumulation) {
@@ -390,6 +391,67 @@ export class SceneGrid {
             lastColor = color;
           }
           ctx.fillRect(c * this.pixelSize, r * this.pixelSize, this.pixelSize, this.pixelSize);
+        }
+      }
+    }
+  }
+
+  /**
+   * Re-draws visible village & tree structure pixels (plus 1-pixel snow dustings sitting directly
+   * on foreground roofs/branches) inside `[minC..maxC, minR..maxR]` so ground wildlife like the
+   * Red Fox and Woodland Stag walk seamlessly behind the village & trees while staying cleanly
+   * visible on top of open snowdrifts.
+   */
+  public drawStructuresOverRect(
+    ctx: CanvasRenderingContext2D,
+    minC: number,
+    minR: number,
+    maxC: number,
+    maxR: number,
+  ): void {
+    const cStart = Math.max(0, Math.floor(minC));
+    const cEnd = Math.min(this.cols - 1, Math.ceil(maxC));
+    const rStart = Math.max(0, Math.floor(minR));
+    const rEnd = Math.min(this.rows - 1, Math.ceil(maxR));
+    if (cStart > cEnd || rStart > rEnd) return;
+
+    const ps = this.pixelSize;
+    let lastColor = '';
+
+    for (let r = rStart; r <= rEnd; r++) {
+      const structRow = this.structures[r]!;
+      const accRow = this.accumulation[r]!;
+      const fgRow = this.foregroundMask[r]!;
+      const aboveAccRow = r > 0 ? this.accumulation[r - 1]! : null;
+      const belowStructRow = r + 1 < this.rows ? this.structures[r + 1]! : null;
+      const belowFgRow = r + 1 < this.rows ? this.foregroundMask[r + 1]! : null;
+
+      for (let c = cStart; c <= cEnd; c++) {
+        let color: string | null = null;
+        const sColor = structRow[c] ?? null;
+        const aColor = accRow[c] ?? null;
+
+        if (sColor !== null) {
+          // Village/tree structure pixel (or snow hugging its bottom snowyBaseRows)
+          color = aColor !== null && fgRow[c] !== true ? aColor : sColor;
+        } else if (
+          aColor !== null &&
+          (aboveAccRow === null || aboveAccRow[c] === null) &&
+          belowStructRow !== null &&
+          belowFgRow !== null &&
+          belowStructRow[c] !== null &&
+          belowFgRow[c] === true
+        ) {
+          // 1-pixel snow dusting perched directly atop an exposed foreground roof or tree branch
+          color = aColor;
+        }
+
+        if (color !== null) {
+          if (color !== lastColor) {
+            ctx.fillStyle = color;
+            lastColor = color;
+          }
+          ctx.fillRect(c * ps, r * ps, ps, ps);
         }
       }
     }

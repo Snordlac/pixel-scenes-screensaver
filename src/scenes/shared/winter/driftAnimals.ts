@@ -1379,7 +1379,17 @@ function pickRandomDriftAnimalSpot(
   return spots[Math.floor(rng() * spots.length)]!;
 }
 
+export interface ExposedDriftAnimal {
+  readonly id: number;
+  readonly speciesId: DriftAnimalSpeciesId;
+  readonly name: string;
+  readonly layerIdx: number;
+  readonly centerCol: number;
+  readonly anchorCrestRow: number;
+}
+
 interface ActiveDriftAnimal {
+  readonly id: number;
   readonly species: DriftAnimalSpecies;
   readonly width: number;
   readonly layerIdx: number;
@@ -1390,10 +1400,11 @@ interface ActiveDriftAnimal {
   readonly clipRows: readonly number[];
   readonly flipX: boolean;
   readonly popUpFrames: number;
-  readonly stayFrames: number;
-  readonly popDownFrames: number;
+  stayFrames: number;
+  popDownFrames: number;
   readonly scriptOffset: number;
   ageFrames: number;
+  scared: boolean;
 }
 
 export class DriftAnimalSystem {
@@ -1401,6 +1412,7 @@ export class DriftAnimalSystem {
   private readonly speciesList: readonly DriftAnimalSpecies[];
   private readonly speciesById: ReadonlyMap<DriftAnimalSpeciesId, DriftAnimalSpecies>;
   private activeAnimals: ActiveDriftAnimal[] = [];
+  private nextAnimalId = 1;
   private speciesBag: DriftAnimalSpeciesId[] = [];
   private lastSpawnedSpeciesId: DriftAnimalSpeciesId | null = null;
   private hasSeenVisibleDrift = false;
@@ -1450,6 +1462,54 @@ export class DriftAnimalSystem {
       centerCol: a.centerCol,
       anchorCrestRow: a.anchorCrestRow,
     }));
+  }
+
+  /** Returns peeking critters currently visible above their drift crest (not yet ducking down). */
+  public getExposedAnimals(): ExposedDriftAnimal[] {
+    const out: ExposedDriftAnimal[] = [];
+    for (const a of this.activeAnimals) {
+      if (a.scared) continue;
+      if (
+        a.ageFrames >= Math.floor(a.popUpFrames * 0.35) &&
+        a.ageFrames < a.popUpFrames + a.stayFrames
+      ) {
+        out.push({
+          id: a.id,
+          speciesId: a.species.id,
+          name: a.species.name,
+          layerIdx: a.layerIdx,
+          centerCol: a.centerCol,
+          anchorCrestRow: a.anchorCrestRow,
+        });
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Startles an exposed peeking animal so it ducks briskly back behind its snowdrift
+   * from its current height with zero visual jump.
+   */
+  public scareAnimalById(animalId: number): boolean {
+    const animal = this.activeAnimals.find((a) => a.id === animalId);
+    if (!animal || animal.scared) return false;
+    if (animal.ageFrames >= animal.popUpFrames + animal.stayFrames) return false;
+
+    const fastDuckFrames = 12; // ~0.2s quick startled duck-down
+    let currentHideRatio = 0;
+    if (animal.ageFrames < animal.popUpFrames) {
+      const t = animal.ageFrames / Math.max(1, animal.popUpFrames);
+      const eased = 1 - Math.pow(1 - t, 3);
+      currentHideRatio = 1 - eased;
+    }
+
+    animal.scared = true;
+    animal.stayFrames = 0;
+    animal.popDownFrames = fastDuckFrames;
+    // Match `eased = t * t = currentHideRatio` so ducking begins seamlessly at exact current row
+    const duckProgress = Math.sqrt(Math.max(0, Math.min(1, currentHideRatio)));
+    animal.ageFrames = animal.popUpFrames + Math.floor(duckProgress * fastDuckFrames);
+    return true;
   }
 
   public triggerNow(
@@ -1748,6 +1808,7 @@ export class DriftAnimalSystem {
       maxClipRow - (clipSpan >= 2 ? DRIFT_ANIMAL_HEIGHT : DRIFT_ANIMAL_PAW_END_ROW + 1);
 
     const active: ActiveDriftAnimal = {
+      id: this.nextAnimalId++,
       species,
       width,
       layerIdx: chosenSpot.layerIdx,
@@ -1762,6 +1823,7 @@ export class DriftAnimalSystem {
       popDownFrames: cfg.popDownFrames,
       scriptOffset: Math.floor(rng() * 4) * 9,
       ageFrames: 0,
+      scared: false,
     };
 
     this.activeAnimals.push(active);

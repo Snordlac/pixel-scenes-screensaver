@@ -410,6 +410,10 @@ export class ChristmasScene implements ManagedScreensaverScene<ChristmasUserSett
     return this.characters.getActiveYetiSpeech();
   }
 
+  public getPlacedCabinVariant(): ReturnType<GroundStructureSystem['getPlacedCabinVariant']> {
+    return this.structures.getPlacedCabinVariant();
+  }
+
   public triggerCabinDoor(): string {
     return this.structures.triggerCabinDoor();
   }

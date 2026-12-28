@@ -1,6 +1,26 @@
 # Changelog
 
-All notable changes to **Pixel Scenes Screensaver** are documented here using [Semantic Versioning](https://semver.org/).
+All notable changes to **Pixel Scenes Screensaver** are documented here.
+
+**Versioning Policy:**
+- **Patch (`v1.6.1`, `v1.6.2`, …):** Iterations, polish, and bug fixes within existing scenes.
+- **Minor (`v1.7.0`, `v1.8.0`, …):** Adding a new seasonal scene (e.g., Spring / Easter), followed by patch iterations (`v1.7.1`, `v1.7.2`, …).
+- **Major (`v2.0.0`):** Full multi-scene milestone once all planned seasonal scenes are complete and polished, followed by patch iterations (`v2.0.1`, `v2.0.2`, …).
+
+## [1.6.1] - 2026-12-28
+
+### Added
+- **Redesigned Larger Log Cabins — 50/50 Classic Frontier & Steep Nordic A-Frame (`src/scenes/shared/winter/sprites.ts`, `src/scenes/shared/winter/structures.ts`):** Scaled the cozy village cabin to ~21–23% of a 16:9 screen across both **Pixel Winter** and **Pixel Christmas**, generating a 50/50 mix of the **Classic Frontier Log Cabin** (`46×29`, alternating hand-hewn logs, notched corners, 4-pane attic & 6-pane hearth windows, brick chimney, iron porch sconce, stacked firewood & stone base) and the **Steep Nordic A-Frame Lodge** (`44×31`, sweeping diagonal shingle slopes, triangular apex loft windows, elevated wooden deck & 5-row front staircase, and riverstone chimney). Preserves rising chimney smoke and gentle deep-hearth window flicker, and upgrades the cracked-door Easter egg to tailored 3-stage opening animations (wood-stoop light spill for Frontier; elevated deck + cascading staircase light spill for A-Frame).
+- **Woodland Classic Red Fox Overhaul — 23 Animations, Snowdrift Pathing & Ecosystem Reactivity (`src/scenes/winter/foxSprites.ts`, `src/scenes/winter/foxController.ts`, `src/scenes/winter/winterCharacters.ts`, `src/scenes/winter/winterScene.ts`, `src/scenes/shared/winter/driftAnimals.ts`):** Upgraded Pixel Winter's Red Fox to 346 smooth 10–14 FPS pixel frames across 23 behaviors (trot, sprint, hunting, sleep/rest, playful zoomies, and 7 Easter Eggs: Gentleman Chair & Cigar, Snow-Dive Mousing Faceplant, Dizzy Tail Chase, Cocoa Stash, Sneeze, Mini Snow-Fox Sculptor with lingering sculpture, and Robin Hood) plus Dev Preview action & Easter-egg cycling. Added dynamic top-snowline, 3D snowdrift ridge-line, and bottom-edge pathing, owl-swoop sprint escapes, and startled drift-animal snow-dive interactions.
+- **Foreground Structure Occlusion for Ground Wildlife (`src/engine/sceneGrid.ts`, `src/scenes/winter/foxController.ts`, `src/scenes/winter/winterCharacters.ts`):** Added `SceneGrid.drawStructuresOverRect` so the Red Fox, Woodland Stag, frosty breath puffs, and mini snow-fox pass naturally behind village structures and exposed 1-pixel roof dustings while remaining fully visible over open snowdrifts.
+- **Windows Installer v1.6.1 (`release/PixelScenes-Setup-v1.6.1.exe`):** Rebuilt native 64-bit `PixelScenes.scr` host and Inno Setup installer bundling all v1.6.1 updates (73 automated unit tests passing).
+
+### Changed
+- **Full Village Object Visibility Above Snow (`src/engine/sceneGrid.ts`, `src/scenes/shared/winter/structures.ts`, `src/scenes/christmas/characters.ts`):** Defaulted `SceneGrid.stampSprite` `snowyBaseRows` to `0` and removed buried base rows across both **Pixel Winter** and **Pixel Christmas** so snow piles up around village objects as normal while leaving all pixel art — including full tree trunks/roots, cabin foundations/porch steps, open cabin doors, snowmen bases, and landed presents — completely visible.
+
+### Fixed
+- **Fox Extended Paw Occlusion (`src/scenes/winter/foxController.ts`):** Included the full 30-row fox canvas height (`topRow + FOX_CANVAS_HEIGHT - 1`) in `drawStructuresOverRect` bounds so row-29 extended trot/sprint paws never clip in front of trees, snowmen, or cabins.
+- **Narrow-Viewport Snowman Placement (`src/scenes/shared/winter/structures.ts`):** Prevented snowmen from falling back onto overlapping cabin footprints on narrow viewports.
 
 ## [1.6.0] - 2026-12-28
 

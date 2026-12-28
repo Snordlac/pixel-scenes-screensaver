@@ -11,6 +11,14 @@ A living backlog of shipped milestones, improvements, and multi-scene plans for 
 
 ---
 
+## Shipped in v1.6.1 (Larger Dual-Style Log Cabins, Full Object Visibility & 23-Animation Red Fox)
+
+- [x] **Larger 50/50 Dual-Style Log Cabins (`src/scenes/shared/winter/sprites.ts`, `src/scenes/shared/winter/structures.ts`):** Scaled the shared Christmas & Winter village cabin to ~21–23% of a 16:9 screen with a 50% chance of **Classic Frontier Log Cabin (`46×29`)** or **Steep Nordic A-Frame Lodge (`44×31`)**, keeping identical chimney smoke and flickering hearth windows while adding tailored 3-stage door-opening animations (wooden stoop spill for Frontier; elevated deck + cascading 5-row staircase spill for A-Frame).
+- [x] **Full Village Object Visibility (`src/engine/sceneGrid.ts`, `src/scenes/shared/winter/structures.ts`, `src/scenes/christmas/characters.ts`):** Removed snow burial across the bottom rows of village structures (`snowyBaseRows: 0` default) so snow piles up around trees, cabins, snowmen, and landed presents while leaving full tree trunks/roots and cabin bases completely visible in every scene.
+- [x] **23-Animation Woodland Classic Red Fox & Ecosystem Reactivity (`src/scenes/winter/foxSprites.ts`, `src/scenes/winter/foxController.ts`, `src/scenes/shared/winter/driftAnimals.ts`, `src/engine/sceneGrid.ts`):** 346 crisp 10–14 FPS frames (including 7 Easter Eggs + lingering mini snow-fox sculpture), dynamic snowline / 3D snowdrift ridge / bottom-edge pathing, Snowy Owl swoop escapes, startled drift-animal snow-dives, and full-height foreground structure occlusion (`drawStructuresOverRect`) with zero paw clipping behind trees, snowmen, or cabins.
+
+---
+
 ## Shipped in v1.6.0 (Multi-Scene Engine, Pixel Winter & Swooping Great Horned White Owl)
 
 - [x] **Unified Multi-Scene Engine & `SceneRegistry` (`src/engine/sceneRegistry.ts`, `src/engine/sceneController.ts`, `src/engine/multiSceneStore.ts`, `src/engine/fallingParticles.ts`, `src/engine/hostBridge.ts`):** Refactored `src/scene/` into `src/scenes/shared/winter/`, `src/scenes/christmas/`, and `src/scenes/winter/`; extracted shared falling-particle & wake physics; added unified v2 persistence with automatic `pixel_christmas_settings_v1` migration; and wired cross-scene `SceneSweepTransition` transitions.

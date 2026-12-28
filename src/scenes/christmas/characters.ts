@@ -538,7 +538,7 @@ export class CharacterSystem {
     }
 
     grid.stampSprite(PRESENT_SPRITE, palette, leftCol, topRow, {
-      snowyBaseRows: 2,
+      snowyBaseRows: 0,
       clearAccumulation: true,
       preserveExistingStructures: true,
     });

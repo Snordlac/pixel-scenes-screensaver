@@ -57,15 +57,26 @@ describe('SceneGrid O(1) tracking & sprite stamping', () => {
     expect(grid.isResetThresholdReached(0.85)).toBe(false);
   });
 
-  it('stamps sprites with snowy base rows, surface ledges, and structure preservation', () => {
+  it('stamps sprites with full foreground visibility by default, supports optional snowyBaseRows, surface ledges, and structure preservation', () => {
     const grid = new SceneGrid(8, 4, false);
     grid.resize(12, 12);
 
     const box = ['AAA', 'AAA', 'AAA', 'AAA'];
+    // Default (snowyBaseRows omitted -> 0): every row including bottom stays visible above snow
+    grid.stampSprite(box, { A: '#0000ff' }, 0, 8);
+    for (let r = 8; r <= 11; r++) {
+      expect(grid.isForeground(r, 0)).toBe(true);
+      grid.setAccumulationCell(r, 0, '#ffffff');
+      expect(grid.resolveCellRenderColor(r, 0)).toBe('#0000ff');
+    }
+    // Adjacent empty ground column renders snow normally
+    grid.setAccumulationCell(11, 3, '#ffffff');
+    expect(grid.resolveCellRenderColor(11, 3)).toBe('#ffffff');
+
+    // Explicit snowyBaseRows: top 2 rows stay visible in foreground; bottom 2 allow snow in front
     grid.stampSprite(box, { A: '#ff0000' }, 4, 8, { snowyBaseRows: 2 });
     grid.refreshSurfaceLedges();
 
-    // Top 2 rows stay visible in foreground; bottom 2 rows allow snow drifts in front
     expect(grid.isForeground(8, 4)).toBe(true);
     expect(grid.isForeground(9, 4)).toBe(true);
     expect(grid.isForeground(10, 4)).toBe(false);

@@ -89,12 +89,13 @@ export const WINTER_SCENE_TUNING = {
     repeatDelayRange: 1200,
   },
   redFox: {
-    speed: 0.23,
-    pauseFrames: 210,        // ~3.5s alert pause with frosty breath
-    initialDelayMin: 900,    // ~15s at 60Hz
-    initialDelayRange: 1200,
-    repeatDelayMin: 1800,    // ~30s at 60Hz
-    repeatDelayRange: 1500,
+    trotSpeed: 0.28,
+    sprintSpeed: 0.62,
+    jumpForwardSpeed: 0.34,
+    initialDelayMin: 660,    // ~11s at 60Hz
+    initialDelayRange: 840,
+    repeatDelayMin: 1350,    // ~22.5s at 60Hz
+    repeatDelayRange: 1150,
   },
   woodlandStag: {
     speed: 0.16,

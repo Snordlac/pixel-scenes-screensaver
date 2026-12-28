@@ -11,8 +11,7 @@ import type { EffectiveWindState } from '../../../engine/weather.ts';
 import { SHARED_WINTER_TUNING, type WinterWeatherSettings } from './config.ts';
 import {
   BARE_WINTER_TREES,
-  CABIN_COLORS,
-  CABIN_SPRITE,
+  CABIN_VARIANTS,
   FROSTED_WINTER_TREES,
   GREEN_WINTER_EVERGREENS,
   SNOWMAN_COLORS,
@@ -21,6 +20,8 @@ import {
   TREE_FOLIAGE_SHADES,
   TREE_ORNAMENT_STYLES,
   TREE_TEMPLATES,
+  type CabinVariantId,
+  type CabinVariantSpec,
   type OrnamentStyle,
   type SnowmanPalette,
   type TreeTemplate,
@@ -63,6 +64,9 @@ interface CabinWindowPixel {
 interface CabinDoorState {
   originCol: number;
   originRow: number;
+  width: number;
+  height: number;
+  style: CabinVariantId;
   phase: 'closed' | 'opening' | 'open' | 'closing';
   timer: number;
 }
@@ -119,6 +123,7 @@ export class GroundStructureSystem {
   private twinklingBaubles: TwinklingBauble[] = [];
   private cabinWindowPixels: CabinWindowPixel[] = [];
   private cabinDoor: CabinDoorState | null = null;
+  private placedCabinVariant: CabinVariantSpec | null = null;
   private snowmen: SnowmanActor[] = [];
   private placedWinterTrees: WinterTreeSpec[] = [];
   private hearthMasterPhase = Math.random() * Math.PI * 2;
@@ -154,10 +159,23 @@ export class GroundStructureSystem {
     return this.placedWinterTrees;
   }
 
-  public generate(grid: SceneGrid, layout: DisplayLayout): void {
+  public getPlacedCabinVariant(): CabinVariantSpec | null {
+    return this.placedCabinVariant;
+  }
+
+  public getSmokeOrigin(): { readonly col: number; readonly row: number } | null {
+    return this.smokeOrigin;
+  }
+
+  public generate(
+    grid: SceneGrid,
+    layout: DisplayLayout,
+    options?: { forcedCabinVariant?: CabinVariantId },
+  ): void {
     this.twinklingBaubles = [];
     this.cabinWindowPixels = [];
     this.cabinDoor = null;
+    this.placedCabinVariant = null;
     this.snowmen = [];
     this.placedWinterTrees = [];
     this.smokeOrigin = null;
@@ -166,7 +184,7 @@ export class GroundStructureSystem {
 
     const placedFootprints: Footprint[] = [];
 
-    this.placeCabin(grid, layout, placedFootprints);
+    this.placeCabin(grid, layout, placedFootprints, options?.forcedCabinVariant);
 
     if (this.mode === 'winter') {
       this.generateWinterTrees(grid, layout, placedFootprints);
@@ -209,8 +227,9 @@ export class GroundStructureSystem {
         if (maxCol <= minCol) break;
 
         const centerCol = randomInt(minCol, maxCol);
+        const minGap = attempts > 140 ? 2 : 4;
         const overlaps = placedFootprints.some(
-          (t) => Math.abs(t.col - centerCol) < t.halfWidth + maxHalfW + 4,
+          (t) => Math.abs(t.col - centerCol) < t.halfWidth + maxHalfW + minGap,
         );
         if (overlaps) continue;
 
@@ -236,8 +255,10 @@ export class GroundStructureSystem {
     if (this.cabinDoor.phase !== 'closed') return 'Cabin door is already open';
 
     this.cabinDoor.phase = 'opening';
-    this.cabinDoor.timer = 22;
-    return 'Cabin door cracked open (hearth light!)';
+    this.cabinDoor.timer = 24;
+    return this.placedCabinVariant
+      ? `Cabin door cracked open (${this.placedCabinVariant.name})`
+      : 'Cabin door cracked open (hearth light!)';
   }
 
   public step(
@@ -419,9 +440,15 @@ export class GroundStructureSystem {
     grid: SceneGrid,
     layout: DisplayLayout,
     placedFootprints: Footprint[],
+    forcedVariant?: CabinVariantId,
   ): void {
-    const cabinW = CABIN_SPRITE[0]?.length ?? 0;
-    const cabinH = CABIN_SPRITE.length;
+    // 50% Classic Frontier Log Cabin, 50% Steep Nordic A-Frame Lodge
+    const variant: CabinVariantSpec =
+      (forcedVariant ? CABIN_VARIANTS.find((v) => v.id === forcedVariant) : undefined) ??
+      (Math.random() < 0.5 ? CABIN_VARIANTS[0]! : CABIN_VARIANTS[1]!);
+
+    const cabinW = variant.sprite[0]?.length ?? 0;
+    const cabinH = variant.sprite.length;
     const halfW = Math.floor(cabinW / 2);
 
     const wideZones = layout.zones.filter((z) => z.safeEndCol - z.safeStartCol >= cabinW + 8);
@@ -435,14 +462,32 @@ export class GroundStructureSystem {
 
     if (maxCol <= minCol || grid.rows <= cabinH + 4) return;
 
-    const centerCol = randomInt(minCol, maxCol);
+    const cabinCols: number[] = [];
+    const zoneSpan = chosenZone.safeEndCol - chosenZone.safeStartCol;
+    for (let c = minCol; c <= maxCol; c++) {
+      if (zoneSpan < 180) {
+        const leftSlack = c - minCol;
+        const rightSlack = maxCol - c;
+        // Avoid leaving a narrow unusable dead sliver beside the screen edge on 12px chunky scale
+        if ((leftSlack > 3 && leftSlack < 20) || (rightSlack > 3 && rightSlack < 20)) continue;
+      }
+      cabinCols.push(c);
+    }
+    const centerCol = cabinCols.length > 0 ? randomChoice(cabinCols) : randomInt(minCol, maxCol);
     const leftCol = centerCol - halfW;
     const topRow = grid.rows - cabinH;
 
-    this.smokeOrigin = { col: leftCol + 14.5, row: topRow - 1 };
+    this.placedCabinVariant = variant;
+    this.smokeOrigin = {
+      col: leftCol + variant.smokeOriginOffset.col,
+      row: topRow + variant.smokeOriginOffset.row,
+    };
     this.cabinDoor = {
-      originCol: leftCol + 6,
-      originRow: topRow + 10,
+      originCol: leftCol + variant.door.originCol,
+      originRow: topRow + variant.door.originRow,
+      width: variant.door.width,
+      height: variant.door.height,
+      style: variant.door.style,
       phase: 'closed',
       timer: randomInt(1200, 2400),
     };
@@ -453,12 +498,18 @@ export class GroundStructureSystem {
       main: { phase: Math.random() * Math.PI * 2, speed: 0.013 + Math.random() * 0.006 },
     };
 
-    grid.stampSprite(CABIN_SPRITE, CABIN_COLORS, leftCol, topRow, {
-      snowyBaseRows: 2,
+    const [doorMinCol, doorMaxCol] = variant.doorWindowColRange;
+
+    grid.stampSprite(variant.sprite, variant.colors, leftCol, topRow, {
+      snowyBaseRows: 0,
       onPixel: (ch, r, c, gr, gc) => {
         if (ch !== 'Y') return;
         const group =
-          r <= 8 ? windowRhythms.attic : c <= 10 ? windowRhythms.door : windowRhythms.main;
+          r <= variant.atticWindowMaxRow
+            ? windowRhythms.attic
+            : c >= doorMinCol && c <= doorMaxCol
+              ? windowRhythms.door
+              : windowRhythms.main;
         this.cabinWindowPixels.push({
           r: gr,
           c: gc,
@@ -489,21 +540,31 @@ export class GroundStructureSystem {
     const maxCol = Math.min(grid.cols - halfW - 2, zone.safeEndCol - halfW - 2);
     if (maxCol < minCol) return false;
 
-    const candidates: number[] = [];
-    for (let c = minCol; c <= maxCol; c++) candidates.push(c);
-    const shuffled = shuffledCopy(candidates);
+    const findValidCols = (gap: number): number[] => {
+      const valid: number[] = [];
+      for (let c = minCol; c <= maxCol; c++) {
+        if (!placedFootprints.some((t) => Math.abs(t.col - c) < t.halfWidth + halfW + gap)) {
+          valid.push(c);
+        }
+      }
+      return valid;
+    };
 
-    const chosenCol =
-      shuffled.find(
-        (c) => !placedFootprints.some((t) => Math.abs(t.col - c) < t.halfWidth + halfW + 4),
-      ) ?? shuffled[0];
+    const candidates = (() => {
+      const wide = findValidCols(4);
+      if (wide.length > 0) return wide;
+      const medium = findValidCols(2);
+      if (medium.length > 0) return medium;
+      return findValidCols(1);
+    })();
 
-    if (chosenCol === undefined) return false;
+    if (candidates.length === 0) return false;
+    const chosenCol = this.pickCandidateColumn(candidates, zone.safeEndCol - zone.safeStartCol);
 
     const leftCol = chosenCol - halfW;
     const topRow = grid.rows - smH;
 
-    grid.stampSprite(SNOWMAN_SPRITE, this.snowmanColors, leftCol, topRow, { snowyBaseRows: 2 });
+    grid.stampSprite(SNOWMAN_SPRITE, this.snowmanColors, leftCol, topRow, { snowyBaseRows: 0 });
 
     this.snowmen.push({
       leftEye: { r: topRow + 5, c: leftCol + 6 },
@@ -608,22 +669,24 @@ export class GroundStructureSystem {
         }
 
         failedPlacementsForSpec++;
-        // If a wide tall tree couldn't find space after several tries, try another variant from same category
-        if (failedPlacementsForSpec >= 18) {
-          const prevSpec: WinterTreeSpec = currentSpec;
-          const prevWidth = prevSpec.sprite[0]?.length ?? 0;
-          const sameCatPool = poolsByCategory[prevSpec.category];
-          const narrowerUnused = sameCatPool.filter(
-            (s) => (s.sprite[0]?.length ?? 0) < prevWidth && !usedIdsInZone.has(s.id),
-          );
-          const narrowerAny = sameCatPool.filter((s) => (s.sprite[0]?.length ?? 0) < prevWidth);
-          currentSpec =
-            narrowerUnused.length > 0
-              ? randomChoice(narrowerUnused)
-              : narrowerAny.length > 0
-                ? randomChoice(narrowerAny)
-                : nextVariantFor(prevSpec.category);
-          failedPlacementsForSpec = 0;
+        // If a wide tall tree couldn't find space, try a narrower variant from the same category
+        const prevSpec: WinterTreeSpec = currentSpec;
+        const prevWidth = prevSpec.sprite[0]?.length ?? 0;
+        const sameCatPool = poolsByCategory[prevSpec.category];
+        const narrowerUnused = sameCatPool.filter(
+          (s) => (s.sprite[0]?.length ?? 0) < prevWidth && !usedIdsInZone.has(s.id),
+        );
+        const narrowerAny = sameCatPool.filter((s) => (s.sprite[0]?.length ?? 0) < prevWidth);
+        if (narrowerUnused.length > 0) {
+          currentSpec = randomChoice(narrowerUnused);
+        } else if (narrowerAny.length > 0) {
+          currentSpec = randomChoice(narrowerAny);
+        } else {
+          // No variant in this category fits; advance to the next category
+          currentSpec = null;
+        }
+        if (failedPlacementsForSpec >= availableCategories.length * 3) {
+          break;
         }
       }
     }
@@ -644,20 +707,67 @@ export class GroundStructureSystem {
     const maxCol = zone.safeEndCol - halfW - 2;
     if (maxCol <= minCol) return false;
 
-    const centerCol = randomInt(minCol, maxCol);
-    const overlaps = placedFootprints.some(
-      (t) => Math.abs(t.col - centerCol) < t.halfWidth + halfW + 4,
-    );
-    if (overlaps) return false;
+    const findValidCols = (gap: number): number[] => {
+      const valid: number[] = [];
+      for (let c = minCol; c <= maxCol; c++) {
+        if (!placedFootprints.some((t) => Math.abs(t.col - c) < t.halfWidth + halfW + gap)) {
+          valid.push(c);
+        }
+      }
+      return valid;
+    };
 
+    const candidates =
+      (() => {
+        const wide = findValidCols(4);
+        if (wide.length > 0) return wide;
+        const medium = findValidCols(2);
+        if (medium.length > 0) return medium;
+        return findValidCols(1);
+      })();
+
+    if (candidates.length === 0) return false;
+
+    const centerCol = this.pickCandidateColumn(candidates, zone.safeEndCol - zone.safeStartCol);
     const leftCol = centerCol - halfW;
     const topRow = grid.rows - h;
-    grid.stampSprite(spec.sprite, spec.colors, leftCol, topRow, { snowyBaseRows: 2 });
+    grid.stampSprite(spec.sprite, spec.colors, leftCol, topRow, { snowyBaseRows: 0 });
 
     this.placedWinterTrees.push(spec);
     placedFootprints.push({ col: centerCol, halfWidth: halfW });
     grid.occupiedIntervals.push({ start: leftCol - 1, end: leftCol + w });
     return true;
+  }
+
+  /**
+   * Picks a random valid column while avoiding dead-center splits of medium gaps on compact
+   * zones (e.g. 12px chunky scale) so every village reliably fits cabin + snowman + trees.
+   */
+  private pickCandidateColumn(candidates: readonly number[], zoneSpan: number): number {
+    if (zoneSpan >= 180 || candidates.length <= 6) {
+      return randomChoice(candidates);
+    }
+
+    const runs: number[][] = [];
+    for (const c of candidates) {
+      const lastRun = runs[runs.length - 1];
+      if (lastRun && lastRun[lastRun.length - 1]! + 1 === c) {
+        lastRun.push(c);
+      } else {
+        runs.push([c]);
+      }
+    }
+
+    const antiFrag: number[] = [];
+    for (const run of runs) {
+      if (run.length >= 14 && run.length <= 68) {
+        antiFrag.push(...run.slice(0, 5), ...run.slice(-5));
+      } else {
+        antiFrag.push(...run);
+      }
+    }
+
+    return randomChoice(antiFrag.length > 0 ? antiFrag : candidates);
   }
 
   private buildEvergreenTree(
@@ -676,33 +786,25 @@ export class GroundStructureSystem {
     }
 
     const groundRow = grid.rows - 1;
-    const baseSnowRows = Math.min(3, Math.max(2, baseTemplate.trunkRows + 1));
-    const visibleThresholdRow = groundRow - baseSnowRows;
     let currentRow = groundRow;
 
-    // 1. Trunk
+    // 1. Trunk (keep full trunk visible above snowdrifts)
     const trunkHalf = Math.floor((baseTemplate.trunkWidth || 3) / 2);
     for (let t = 0; t < baseTemplate.trunkRows && currentRow >= 0; t++, currentRow--) {
       for (let dx = -trunkHalf; dx <= trunkHalf; dx++) {
-        grid.setStructureCell(
-          currentRow,
-          centerCol + dx,
-          '#633714',
-          currentRow <= visibleThresholdRow,
-        );
+        grid.setStructureCell(currentRow, centerCol + dx, '#633714', true);
       }
     }
 
-    // 2. Tiered Evergreen Foliage
+    // 2. Tiered Evergreen Foliage (keep full foliage visible above snowdrifts)
     const treeGreen = randomChoice(TREE_FOLIAGE_SHADES);
     const foliageCoords: GridCoord[] = [];
     for (let i = foliageWidths.length - 1; i >= 0 && currentRow >= 0; i--, currentRow--) {
       const half = Math.floor((foliageWidths[i] ?? 1) / 2);
       for (let dx = -half; dx <= half; dx++) {
         const c = centerCol + dx;
-        const isFg = currentRow <= visibleThresholdRow;
-        grid.setStructureCell(currentRow, c, treeGreen, isFg);
-        if (Math.abs(dx) < half && i > 0 && isFg && grid.inBounds(currentRow, c)) {
+        grid.setStructureCell(currentRow, c, treeGreen, true);
+        if (Math.abs(dx) < half && i > 0 && grid.inBounds(currentRow, c)) {
           foliageCoords.push({ r: currentRow, c });
         }
       }
@@ -763,7 +865,7 @@ export class GroundStructureSystem {
     if (door.phase === 'closed') {
       if (--door.timer <= 0) {
         door.phase = 'opening';
-        door.timer = 22;
+        door.timer = 24;
       }
       return;
     }
@@ -774,7 +876,7 @@ export class GroundStructureSystem {
         door.timer = randomInt(165, 240);
       } else if (door.phase === 'open') {
         door.phase = 'closing';
-        door.timer = 20;
+        door.timer = 22;
       } else {
         door.phase = 'closed';
         door.timer = randomInt(1800, 3600);
@@ -792,73 +894,240 @@ export class GroundStructureSystem {
 
     const dc = door.originCol;
     const dr = door.originRow;
+    const dh = door.height;
     const ps = this.pixelSize;
     const hearthPulse = 0.88 + 0.12 * Math.sin(twinkleTime * 0.04 + this.hearthMasterPhase);
     const warmCore = hearthPulse > 0.92 ? '#f8df8c' : '#f2d472';
+    const warmBright = '#fce8a6';
     const warmEdge = '#e4bf5a';
 
-    const drawDoorCell = (c: number, r: number, color: string, isBaseRow: boolean): void => {
-      if (isBaseRow && grid.getAccumulation(r, c) !== null) {
-        drawGridPixel(
-          ctx,
-          c,
-          r,
-          `rgba(250, 226, 130, ${(0.34 * hearthPulse).toFixed(3)})`,
-          ps,
-          grid.cols,
-          grid.rows,
-        );
-        return;
-      }
+    // Smooth 3-stage opening/closing progression:
+    // stage 1 = initial hairline crack, stage 2 = half-ajar, stage 3 = full open
+    const stage: 1 | 2 | 3 =
+      door.phase === 'open'
+        ? 3
+        : door.phase === 'opening'
+          ? door.timer > 12
+            ? 1
+            : 2
+          : door.timer > 11
+            ? 2
+            : 1;
+
+    const put = (c: number, r: number, color: string): void => {
       drawGridPixel(ctx, c, r, color, ps, grid.cols, grid.rows);
     };
 
-    if (door.phase === 'opening' || door.phase === 'closing') {
-      for (let ry = 0; ry < 4; ry++) {
-        const isBase = ry === 3;
-        const isEdge = ry === 0 || ry === 3;
-        drawDoorCell(dc, dr + ry, isEdge ? warmEdge : warmCore, isBase);
-        drawDoorCell(dc + 1, dr + ry, '#592b12', isBase);
-        drawDoorCell(dc + 2, dr + ry, '#4a220e', isBase);
+    const spillSpan = (minC: number, maxC: number, r: number, alpha: number): void => {
+      if (alpha <= 0.01) return;
+      const rgba = `rgba(250, 226, 130, ${alpha.toFixed(3)})`;
+      for (let c = minC; c <= maxC; c++) {
+        put(c, r, rgba);
       }
-      drawGridPixel(ctx, dc + 2, dr + 1, '#f2d472', ps, grid.cols, grid.rows);
-      if (grid.getAccumulation(dr + 3, dc + 3) === null) {
-        drawGridPixel(ctx, dc + 3, dr + 3, '#fbbf24', ps, grid.cols, grid.rows);
-      }
+    };
 
-      drawGridPixel(ctx, dc, dr + 4, 'rgba(248, 223, 140, 0.26)', ps, grid.cols, grid.rows);
-      drawGridPixel(ctx, dc - 1, dr + 4, 'rgba(242, 212, 114, 0.14)', ps, grid.cols, grid.rows);
+    if (door.style === 'aframe') {
+      this.renderAFrameDoor(put, spillSpan, dc, dr, dh, stage, hearthPulse, warmCore, warmBright, warmEdge);
       return;
     }
 
-    for (let ry = 0; ry < 4; ry++) {
-      const isBase = ry === 3;
-      const col0 = ry === 0 ? warmEdge : warmCore;
-      const col1 = ry === 0 || ry === 3 ? warmEdge : '#f5da7d';
-      drawDoorCell(dc, dr + ry, col0, isBase);
-      drawDoorCell(dc + 1, dr + ry, col1, isBase);
-      drawDoorCell(dc + 2, dr + ry, '#451f0c', isBase);
-      drawDoorCell(dc + 3, dr + ry, '#381909', isBase);
-    }
-    if (grid.getAccumulation(dr + 3, dc + 2) === null) {
-      drawGridPixel(ctx, dc + 2, dr + 3, '#eab308', ps, grid.cols, grid.rows);
+    this.renderFrontierDoor(put, spillSpan, dc, dr, dh, stage, hearthPulse, warmCore, warmBright, warmEdge);
+  }
+
+  /**
+   * Tailored 3-stage door opening for the Classic Frontier Log Cabin:
+   * rustic heavy timber door swings inward to a cozy 2-col hearth opening,
+   * casting a warm golden trapezoid across the 3-row wooden front stoop.
+   */
+  private renderFrontierDoor(
+    put: (c: number, r: number, color: string) => void,
+    spillSpan: (minC: number, maxC: number, r: number, alpha: number) => void,
+    dc: number,
+    dr: number,
+    dh: number,
+    stage: 1 | 2 | 3,
+    hearthPulse: number,
+    warmCore: string,
+    warmBright: string,
+    warmEdge: string,
+  ): void {
+    const stepTopRow = dr + dh;
+
+    if (stage === 1) {
+      // Hairline crack: 1-col hearth slit + foreshortened heavy frontier door
+      for (let ry = 0; ry < dh; ry++) {
+        const isEdge = ry === 0 || ry === dh - 1;
+        put(dc, dr + ry, isEdge ? warmEdge : warmCore);
+        put(dc + 1, dr + ry, '#5d2d13');
+        put(dc + 2, dr + ry, '#522710');
+        put(dc + 3, dr + ry, ry === 4 || ry === 5 ? '#3f1c0a' : '#49210d');
+        put(dc + 4, dr + ry, '#3b1a0a');
+      }
+      put(dc + 2, dr + 1, '#f2d472');
+      put(dc + 2, dr + 2, '#f2d472');
+      put(dc + 3, dr + 1, '#e8c660');
+      put(dc + 3, dr + 2, '#e8c660');
+      put(dc + 4, dr + 4, '#fbbf24');
+
+      spillSpan(dc, dc + 1, stepTopRow, 0.24 * hearthPulse);
+      put(dc - 1, stepTopRow, `rgba(242, 212, 114, ${(0.12 * hearthPulse).toFixed(3)})`);
+      return;
     }
 
-    const spillAlphaMain = (0.32 * hearthPulse).toFixed(3);
-    const spillAlphaSoft = (0.18 * hearthPulse).toFixed(3);
-    drawGridPixel(ctx, dc, dr + 4, `rgba(250, 226, 130, ${spillAlphaMain})`, ps, grid.cols, grid.rows);
-    drawGridPixel(ctx, dc + 1, dr + 4, `rgba(250, 226, 130, ${spillAlphaMain})`, ps, grid.cols, grid.rows);
-    drawGridPixel(ctx, dc - 1, dr + 4, `rgba(242, 212, 114, ${spillAlphaSoft})`, ps, grid.cols, grid.rows);
-    drawGridPixel(ctx, dc + 2, dr + 4, `rgba(242, 212, 114, ${spillAlphaSoft})`, ps, grid.cols, grid.rows);
-    drawGridPixel(
-      ctx,
-      dc - 2,
-      dr + 4,
-      `rgba(235, 198, 95, ${(0.1 * hearthPulse).toFixed(3)})`,
-      ps,
-      grid.cols,
-      grid.rows,
-    );
+    if (stage === 2) {
+      // Half-ajar: 2-col hearth glow + angled timber door
+      for (let ry = 0; ry < dh; ry++) {
+        const isEdge = ry === 0 || ry === dh - 1;
+        put(dc, dr + ry, isEdge ? warmEdge : warmCore);
+        put(dc + 1, dr + ry, isEdge ? warmEdge : '#f5da7d');
+        put(dc + 2, dr + ry, '#4e2410');
+        put(dc + 3, dr + ry, '#401c0b');
+        put(dc + 4, dr + ry, '#311408');
+      }
+      put(dc + 3, dr + 1, '#e8c660');
+      put(dc + 3, dr + 2, '#e8c660');
+      put(dc + 3, dr + 4, '#eab308');
+
+      spillSpan(dc - 1, dc + 2, stepTopRow, 0.28 * hearthPulse);
+      spillSpan(dc - 1, dc + 2, stepTopRow + 1, 0.16 * hearthPulse);
+      return;
+    }
+
+    // Stage 3 (Full Open): warm rustic fireplace interior + bevel-lit oak door + 3-row wooden stoop spill
+    for (let ry = 0; ry < dh; ry++) {
+      const col0 = ry === 0 ? warmEdge : ry >= dh - 2 ? warmBright : warmCore;
+      const col1 = ry === 0 || ry === dh - 1 ? warmEdge : '#f5da7d';
+      const col2 = ry === 0 || ry === dh - 1 ? '#4a210d' : '#6b3518';
+      put(dc, dr + ry, col0);
+      put(dc + 1, dr + ry, col1);
+      put(dc + 2, dr + ry, col2);
+      put(dc + 3, dr + ry, '#3d1a0a');
+      put(dc + 4, dr + ry, '#2b1207');
+    }
+    put(dc + 3, dr + 1, '#e6c25c');
+    put(dc + 3, dr + 2, '#e6c25c');
+    put(dc + 3, dr + 4, '#eab308');
+
+    // Subtle warm bounce on left jamb beside the iron wall sconce
+    for (let ry = 1; ry < dh - 1; ry++) {
+      put(dc - 1, dr + ry, `rgba(250, 226, 130, ${(0.14 * hearthPulse).toFixed(3)})`);
+    }
+
+    // Widening warm firelight trapezoid across all 3 rustic wooden stoop rows
+    spillSpan(dc, dc + 1, stepTopRow, 0.36 * hearthPulse);
+    put(dc - 1, stepTopRow, `rgba(242, 212, 114, ${(0.22 * hearthPulse).toFixed(3)})`);
+    put(dc + 2, stepTopRow, `rgba(242, 212, 114, ${(0.2 * hearthPulse).toFixed(3)})`);
+    put(dc - 2, stepTopRow, `rgba(235, 198, 95, ${(0.11 * hearthPulse).toFixed(3)})`);
+
+    spillSpan(dc - 1, dc + 2, stepTopRow + 1, 0.22 * hearthPulse);
+    put(dc - 2, stepTopRow + 1, `rgba(235, 198, 95, ${(0.11 * hearthPulse).toFixed(3)})`);
+    put(dc + 3, stepTopRow + 1, `rgba(235, 198, 95, ${(0.1 * hearthPulse).toFixed(3)})`);
+
+    spillSpan(dc - 1, dc + 2, stepTopRow + 2, 0.16 * hearthPulse);
+    put(dc - 2, stepTopRow + 2, `rgba(235, 198, 95, ${(0.08 * hearthPulse).toFixed(3)})`);
+    put(dc + 3, stepTopRow + 2, `rgba(235, 198, 95, ${(0.08 * hearthPulse).toFixed(3)})`);
+  }
+
+  /**
+   * Tailored 3-stage door opening for the Steep Nordic A-Frame Lodge:
+   * cedar lodge door swings wide inward to reveal a 3-col glowing alpine foyer,
+   * spilling radiant firelight across the elevated timber deck and cascading down
+   * every illuminated tread of the 5-row wooden front staircase.
+   */
+  private renderAFrameDoor(
+    put: (c: number, r: number, color: string) => void,
+    spillSpan: (minC: number, maxC: number, r: number, alpha: number) => void,
+    dc: number,
+    dr: number,
+    dh: number,
+    stage: 1 | 2 | 3,
+    hearthPulse: number,
+    warmCore: string,
+    warmBright: string,
+    warmEdge: string,
+  ): void {
+    const deckRow = dr + dh;
+
+    if (stage === 1) {
+      // Hairline crack: crisp 1-col hearth slit + Nordic cedar door shifted right
+      for (let ry = 0; ry < dh; ry++) {
+        const isEdge = ry === 0 || ry === dh - 1;
+        put(dc, dr + ry, isEdge ? warmEdge : warmCore);
+        put(dc + 1, dr + ry, '#663418');
+        put(dc + 2, dr + ry, '#552a13');
+        put(dc + 3, dr + ry, ry === 4 || ry === 5 ? '#3c1b0a' : '#46200d');
+        put(dc + 4, dr + ry, '#361708');
+      }
+      put(dc + 2, dr + 1, '#f2d472');
+      put(dc + 2, dr + 2, '#f2d472');
+      put(dc + 3, dr + 1, '#e8c660');
+      put(dc + 3, dr + 2, '#e8c660');
+      put(dc + 4, dr + 4, '#fbbf24');
+
+      spillSpan(dc - 1, dc + 1, deckRow, 0.24 * hearthPulse);
+      spillSpan(dc, dc + 1, deckRow + 1, 0.14 * hearthPulse);
+      return;
+    }
+
+    if (stage === 2) {
+      // Half-ajar: 2-col radiant foyer + cedar door angled inward
+      for (let ry = 0; ry < dh; ry++) {
+        const isEdge = ry === 0 || ry === dh - 1;
+        put(dc, dr + ry, isEdge ? warmEdge : warmBright);
+        put(dc + 1, dr + ry, isEdge ? warmEdge : warmCore);
+        put(dc + 2, dr + ry, '#582c14');
+        put(dc + 3, dr + ry, '#421e0c');
+        put(dc + 4, dr + ry, '#2f1407');
+      }
+      put(dc + 3, dr + 1, '#e8c660');
+      put(dc + 3, dr + 2, '#e8c660');
+      put(dc + 3, dr + 4, '#eab308');
+
+      spillSpan(dc - 1, dc + 2, deckRow, 0.3 * hearthPulse);
+      spillSpan(dc - 1, dc + 2, deckRow + 1, 0.2 * hearthPulse);
+      spillSpan(dc, dc + 1, deckRow + 3, 0.12 * hearthPulse);
+      return;
+    }
+
+    // Stage 3 (Full Open): wide 3-col glowing Nordic lodge foyer + cedar bevel + cascading deck & staircase glow
+    for (let ry = 0; ry < dh; ry++) {
+      const col0 = ry === 0 ? warmEdge : ry >= dh - 2 ? warmBright : warmCore;
+      const col1 = ry === 0 ? warmEdge : ry === dh - 1 ? warmBright : '#f8df8c';
+      const col2 = ry === 0 || ry === dh - 1 ? '#d8b14a' : '#e6c25c';
+      const col3 = ry === 0 || ry === dh - 1 ? '#451f0c' : '#5a2c14';
+      put(dc, dr + ry, col0);
+      put(dc + 1, dr + ry, col1);
+      put(dc + 2, dr + ry, col2);
+      put(dc + 3, dr + ry, col3);
+      put(dc + 4, dr + ry, '#311508');
+    }
+    put(dc + 3, dr + 1, '#e6c25c');
+    put(dc + 3, dr + 2, '#e6c25c');
+    put(dc + 3, dr + 4, '#eab308');
+
+    // Warm firelight pool spreading across the elevated wooden front deck (row 25)
+    spillSpan(dc, dc + 2, deckRow, 0.38 * hearthPulse);
+    put(dc - 1, deckRow, `rgba(250, 226, 130, ${(0.24 * hearthPulse).toFixed(3)})`);
+    put(dc + 3, deckRow, `rgba(250, 226, 130, ${(0.22 * hearthPulse).toFixed(3)})`);
+    put(dc - 2, deckRow, `rgba(235, 198, 95, ${(0.12 * hearthPulse).toFixed(3)})`);
+    put(dc + 4, deckRow, `rgba(235, 198, 95, ${(0.11 * hearthPulse).toFixed(3)})`);
+
+    // Cascading staircase light stepping down all 3 wooden treads (rows 26, 28, 30) & risers (rows 27, 29)
+    spillSpan(dc, dc + 2, deckRow + 1, 0.3 * hearthPulse); // Step 1 tread
+    put(dc - 1, deckRow + 1, `rgba(242, 212, 114, ${(0.16 * hearthPulse).toFixed(3)})`);
+    put(dc + 3, deckRow + 1, `rgba(242, 212, 114, ${(0.16 * hearthPulse).toFixed(3)})`);
+
+    spillSpan(dc - 1, dc + 3, deckRow + 2, 0.14 * hearthPulse); // Step 1 riser
+
+    spillSpan(dc, dc + 2, deckRow + 3, 0.23 * hearthPulse); // Step 2 tread
+    put(dc - 1, deckRow + 3, `rgba(242, 212, 114, ${(0.12 * hearthPulse).toFixed(3)})`);
+    put(dc + 3, deckRow + 3, `rgba(242, 212, 114, ${(0.12 * hearthPulse).toFixed(3)})`);
+
+    spillSpan(dc, dc + 2, deckRow + 4, 0.09 * hearthPulse); // Step 2 riser
+
+    spillSpan(dc, dc + 2, deckRow + 5, 0.16 * hearthPulse); // Bottom step 3 tread
+    put(dc - 1, deckRow + 5, `rgba(235, 198, 95, ${(0.08 * hearthPulse).toFixed(3)})`);
+    put(dc + 3, deckRow + 5, `rgba(235, 198, 95, ${(0.08 * hearthPulse).toFixed(3)})`);
   }
 
   private renderSnowmanScarfFlutter(

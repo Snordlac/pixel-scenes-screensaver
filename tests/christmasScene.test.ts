@@ -51,10 +51,14 @@ import {
   type SnowDriftPattern,
 } from '../src/scenes/shared/winter/snowDrifts.ts';
 import {
+  CABIN_VARIANTS,
+  PRESENT_PALETTES,
+  PRESENT_SPRITE,
   SANTA_COLORS,
   SANTA_SPRITE_FRAMES,
   SNOW_DRIFT_SHADES,
 } from '../src/scenes/christmas/sprites.ts';
+import { GroundStructureSystem } from '../src/scenes/shared/winter/structures.ts';
 import { YETI_SPEECH_LINES, YetiSpeechDeck } from '../src/scenes/christmas/yetiSpeech.ts';
 
 describe('Snow settling physics', () => {
@@ -981,6 +985,273 @@ describe('Dev Tools event triggers & snowdrift fill helpers', () => {
       expect(scene.triggerCabinDoor()).toMatch(/Cabin door cracked open/i);
     } finally {
       scene.destroy();
+    }
+  });
+
+  it('keeps all Christmas village objects (full tree trunks, cabin bottom, snowman, presents) fully visible while snow piles around them', () => {
+    const layout = computeDisplayLayout({
+      canvasWidth: 1920,
+      canvasHeight: 1080,
+      pixelSize: 8,
+      windowScreenX: 0,
+      primaryScreenWidth: 1920,
+      forcedScreens: 0,
+    });
+    const grid = new SceneGrid(8, 4, false);
+    grid.resize(layout.cols, layout.rows, 1920, 1080, 8);
+
+    const structures = new GroundStructureSystem(8, { mode: 'christmas' });
+    structures.generate(grid, layout);
+    const cabinVariant = structures.getPlacedCabinVariant();
+    expect(cabinVariant).not.toBeNull();
+    const cabinBaseColors = new Set<string>(
+      [...cabinVariant!.sprite[cabinVariant!.sprite.length - 1]!]
+        .filter((ch) => ch !== '.')
+        .map((ch) => cabinVariant!.colors[ch]!),
+    );
+
+    // Fill snowdrifts high around the entire village (35% and then 80%)
+    const pattern = createSnowDriftPattern(() => 0.42);
+    fillSnowDriftsToRatio(grid, 0.35, () => 0.5, pattern);
+    fillSnowDriftsToRatio(grid, 0.8, () => 0.5, pattern);
+
+    const bottomRow = grid.rows - 1;
+    let totalStructurePixels = 0;
+    let bottomRowStructurePixels = 0;
+    let bottomRowSnowPixels = 0;
+    let visibleTrunkPixelsAtBottom = 0;
+    let visibleCabinBasePixelsAtBottom = 0;
+
+    for (let r = 0; r < grid.rows; r++) {
+      for (let c = 0; c < grid.cols; c++) {
+        const sColor = grid.getStructure(r, c);
+        if (sColor !== null) {
+          totalStructurePixels++;
+          // Every pixel of every object stays in foreground and renders its own pixel art
+          expect(grid.isForeground(r, c)).toBe(true);
+          expect(grid.resolveCellRenderColor(r, c)).toBe(sColor);
+          if (r === bottomRow) {
+            bottomRowStructurePixels++;
+            if (sColor === '#633714') visibleTrunkPixelsAtBottom++;
+            if (cabinBaseColors.has(sColor)) {
+              visibleCabinBasePixelsAtBottom++;
+            }
+          }
+        } else if (r === bottomRow && grid.getAccumulation(r, c) !== null) {
+          bottomRowSnowPixels++;
+          expect(grid.resolveCellRenderColor(r, c)).toBe(grid.getAccumulation(r, c));
+        }
+      }
+    }
+
+    expect(totalStructurePixels).toBeGreaterThan(200);
+    expect(bottomRowStructurePixels).toBeGreaterThan(20);
+    expect(visibleTrunkPixelsAtBottom).toBeGreaterThan(0);
+    expect(visibleCabinBasePixelsAtBottom).toBeGreaterThan(0);
+    // Snow still piles up around all objects along the bottom of the screen as normal
+    expect(bottomRowSnowPixels).toBeGreaterThan(100);
+
+    // Cabin door cracked open in deep snow still renders the full bottom door row & shifted doorknob
+    expect(structures.triggerCabinDoor()).toMatch(/Cabin door cracked open/i);
+    const doorColors = new Set<string>();
+    const mockCtx = {
+      fillStyle: '',
+      fillRect: () => {
+        doorColors.add(String(mockCtx.fillStyle));
+      },
+    } as unknown as CanvasRenderingContext2D;
+    structures.renderStructureOverlays(mockCtx, grid, 10, {
+      speedColsPerFrame: 0,
+      direction: 0,
+      gustIntensity: 0,
+      phase: 'manual',
+    });
+    expect(doorColors.has('#fbbf24')).toBe(true); // Shifted golden doorknob on opening door
+
+    // Landed presents also keep all 9 rows (including bottom row) visible above surrounding snow
+    const presentGrid = new SceneGrid(8, 4, false);
+    presentGrid.resize(40, 30);
+    const palette = PRESENT_PALETTES[0]!;
+    presentGrid.stampSprite(PRESENT_SPRITE, palette, 10, 21, {
+      clearAccumulation: true,
+      preserveExistingStructures: true,
+    });
+    fillSnowDriftsToRatio(presentGrid, 0.5, () => 0.5, pattern);
+    for (let r = 21; r < 30; r++) {
+      for (let c = 10; c < 19; c++) {
+        const sColor = presentGrid.getStructure(r, c);
+        if (sColor !== null) {
+          expect(presentGrid.isForeground(r, c)).toBe(true);
+          expect(presentGrid.resolveCellRenderColor(r, c)).toBe(sColor);
+        }
+      }
+    }
+  });
+
+  it('validates both redesigned cabin styles (Classic Frontier & Steep Nordic A-Frame), 50/50 Christmas spawning, chimney smoke alignment, and tailored 3-stage door animations', () => {
+    expect(CABIN_VARIANTS).toHaveLength(2);
+    expect(CABIN_VARIANTS.map((v) => v.id)).toEqual(['frontier', 'aframe']);
+
+    // 1. Sprite geometry, palette, 8-connectivity, zero baked snow, exact chimney flue & door bounds
+    for (const variant of CABIN_VARIANTS) {
+      const h = variant.sprite.length;
+      const w = variant.sprite[0]!.length;
+      // Sized ~20-25% of 16:9 (135 rows @ 8px -> 27..33 rows tall)
+      expect(h).toBeGreaterThanOrEqual(27);
+      expect(h).toBeLessThanOrEqual(33);
+      expect(w).toBeGreaterThanOrEqual(40);
+      expect(w).toBeLessThanOrEqual(52);
+
+      for (const row of variant.sprite) {
+        expect(row).toHaveLength(w);
+        for (const ch of row) {
+          if (ch !== '.') {
+            expect(variant.colors[ch]).toBeDefined();
+          }
+        }
+      }
+
+      // Zero baked-in bright white snow pixels so falling snow settles naturally via surfaceLedges
+      for (const hex of Object.values(variant.colors)) {
+        const r = parseInt(hex.slice(1, 3), 16);
+        const g = parseInt(hex.slice(3, 5), 16);
+        const b = parseInt(hex.slice(5, 7), 16);
+        expect(r > 235 && g > 235 && b > 235).toBe(false);
+      }
+
+      // 8-connectivity from ground base row ensures zero stray floating pixels
+      const visited = Array.from({ length: h }, () => new Array<boolean>(w).fill(false));
+      const queue: Array<[number, number]> = [];
+      for (let c = 0; c < w; c++) {
+        if (variant.sprite[h - 1]![c] !== '.') {
+          visited[h - 1]![c] = true;
+          queue.push([h - 1, c]);
+        }
+      }
+      while (queue.length > 0) {
+        const [r, c] = queue.shift()!;
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            const nr = r + dr;
+            const nc = c + dc;
+            if (
+              nr >= 0 &&
+              nr < h &&
+              nc >= 0 &&
+              nc < w &&
+              !visited[nr]![nc] &&
+              variant.sprite[nr]![nc] !== '.'
+            ) {
+              visited[nr]![nc] = true;
+              queue.push([nr, nc]);
+            }
+          }
+        }
+      }
+      for (let r = 0; r < h; r++) {
+        for (let c = 0; c < w; c++) {
+          if (variant.sprite[r]![c] !== '.') {
+            expect(visited[r]![c]).toBe(true);
+          }
+        }
+      }
+
+      // Smoke origin sits directly 1 row above the exact center of the chimney flue cap 'KKKK'
+      const flueRow = variant.smokeOriginOffset.row + 1;
+      const flueLeft = Math.floor(variant.smokeOriginOffset.col - 1.5);
+      expect(variant.sprite[flueRow]!.slice(flueLeft, flueLeft + 4)).toBe('KKKK');
+
+      // Door interior lies cleanly inside the 'F' wooden frame
+      const { originCol, originRow, width, height } = variant.door;
+      expect(variant.sprite[originRow - 1]!.slice(originCol - 1, originCol + width + 1)).toBe(
+        'F'.repeat(width + 2),
+      );
+      for (let ry = 0; ry < height; ry++) {
+        expect(variant.sprite[originRow + ry]![originCol - 1]).toBe('F');
+        expect(variant.sprite[originRow + ry]![originCol + width]).toBe('F');
+      }
+    }
+
+    // 2. Verify ~50/50 variant generation across ChristmasScene resets
+    const scene = new ChristmasScene({
+      initialSettings: DEFAULT_USER_SETTINGS,
+      enableOffscreenCache: false,
+    });
+    try {
+      scene.resize(1920, 1080);
+      const counts = { frontier: 0, aframe: 0 };
+      for (let i = 0; i < 160; i++) {
+        if (i > 0) scene.reset();
+        const placed = scene.getPlacedCabinVariant();
+        expect(placed).not.toBeNull();
+        counts[placed!.id]++;
+      }
+      expect(counts.frontier).toBeGreaterThan(45);
+      expect(counts.aframe).toBeGreaterThan(45);
+    } finally {
+      scene.destroy();
+    }
+
+    // 3. Verify BOTH Frontier & A-Frame tailored 3-stage door animations + hearth spill + smoke
+    const layout = computeDisplayLayout({
+      canvasWidth: 1920,
+      canvasHeight: 1080,
+      pixelSize: 8,
+      windowScreenX: 0,
+      primaryScreenWidth: 1920,
+      forcedScreens: 0,
+    });
+    const calmWind = {
+      speedColsPerFrame: 0,
+      direction: 0 as const,
+      gustIntensity: 0,
+      phase: 'manual' as const,
+    };
+
+    for (const variant of CABIN_VARIANTS) {
+      const grid = new SceneGrid(8, 4, false);
+      grid.resize(layout.cols, layout.rows, 1920, 1080, 8);
+      const structures = new GroundStructureSystem(8, { mode: 'christmas' });
+      structures.generate(grid, layout, { forcedCabinVariant: variant.id });
+      expect(structures.getPlacedCabinVariant()?.id).toBe(variant.id);
+      expect(structures.getSmokeOrigin()).not.toBeNull();
+
+      fillSnowDriftsToRatio(grid, 0.5, () => 0.5);
+      expect(structures.triggerCabinDoor()).toContain(variant.name);
+
+      const drawnStage1 = new Set<string>();
+      const drawnOpenRows = new Set<number>();
+      const drawnOpenColors = new Set<string>();
+      const makeCtx = (colors: Set<string>, rows?: Set<number>) =>
+        ({
+          fillStyle: '',
+          fillRect: (_x: number, y: number) => {
+            colors.add(String(ctxRef.fillStyle));
+            rows?.add(Math.round(y / 8));
+          },
+        }) as unknown as CanvasRenderingContext2D;
+
+      let ctxRef = makeCtx(drawnStage1);
+      structures.renderStructureOverlays(ctxRef, grid, 1, calmWind);
+      expect(drawnStage1.has('#fbbf24')).toBe(true); // Stage 1 crack brass doorknob
+
+      // Step into full 'open' stage (after 24 opening ticks) and verify tailored door + step spill
+      for (let t = 0; t < 26; t++) {
+        structures.step(grid, t, t * 0.01, DEFAULT_USER_SETTINGS, calmWind);
+      }
+      ctxRef = makeCtx(drawnOpenColors, drawnOpenRows);
+      structures.renderStructureOverlays(ctxRef, grid, 30, calmWind);
+      expect(drawnOpenColors.has('#eab308')).toBe(true); // Swung-in brass doorknob
+      expect(drawnOpenColors.has('#fce8a6')).toBe(true); // Bright interior threshold glow
+      expect([...drawnOpenColors].some((c) => c.startsWith('rgba('))).toBe(true); // Warm porch/stair spill
+
+      // A-Frame spills further down its 5-row front staircase (reaching bottom row `grid.rows - 1`)
+      expect(drawnOpenRows.has(grid.rows - 1)).toBe(true);
+      if (variant.id === 'aframe') {
+        expect(drawnOpenColors.has('#e6c25c')).toBe(true); // 3-col Nordic lodge foyer fade
+      } else {
+        expect(drawnOpenColors.has('#6b3518')).toBe(true); // Frontier fire-lit timber door bevel
+      }
     }
   });
 

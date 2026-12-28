@@ -50,42 +50,177 @@ export const MOON_COLORS: ColorPalette = {
   D: '#7a7a7a', // Dark grey crater floor
 };
 
-// 21x15 Pixel Art Log Cabin (bare roof & chimney so snow accumulates naturally)
-export const CABIN_SPRITE: SpriteMatrix = [
-  '..............KK.....',
-  '.............CCCC....',
-  '.........PPP..hh.....',
-  '........PPPPP.hh.....',
-  '.......PPRRPPPch.....',
-  '......PPRllRPPPch....',
-  '.....PPRlFFlRPPPch...',
-  '....PPRlFYYFlRPPP....',
-  '..PPPRllFYYFllRPPPP..',
-  '.PPNLLLLFFFFLLLLLLNPP',
-  '...NllDDDDllFFFFFFN..',
-  '...NllDYYDllFYYYYFN..',
-  '...NllDDDDllFYYYYFN..',
-  '...NllDDdDllFFFFFFN..',
-  '..BBSSSSSSllLLLLLLBB.',
+export type CabinVariantId = 'frontier' | 'aframe';
+
+export interface CabinDoorSpec {
+  readonly originCol: number;
+  readonly originRow: number;
+  readonly width: number;
+  readonly height: number;
+  readonly style: CabinVariantId;
+}
+
+export interface CabinVariantSpec {
+  readonly id: CabinVariantId;
+  readonly name: string;
+  readonly sprite: SpriteMatrix;
+  readonly colors: ColorPalette;
+  readonly smokeOriginOffset: { readonly col: number; readonly row: number };
+  readonly door: CabinDoorSpec;
+  readonly atticWindowMaxRow: number;
+  readonly doorWindowColRange: readonly [number, number];
+}
+
+// Style 1: 46x29 Classic Frontier Log Cabin (~19.2% W x 21.5% H on 16:9 @ 8px)
+// Bare roof & chimney so falling snow settles naturally via surfaceLedges
+export const CABIN_FRONTIER_SPRITE: SpriteMatrix = [
+  '................................KKKK..........',
+  '...............................CCCCCC.........',
+  '................................ChhC..........',
+  '......................pp........hchh..........',
+  '....................ppPPpp......Chhc..........',
+  '..................ppPPPPPPpp....hchc..........',
+  '................ppPPPpPPpPPPpp..Chhc..........',
+  '..............ppPPPPRRRRRRPPPPp.hchc..........',
+  '............ppPPPPRRllllllRRPPPPphhc..........',
+  '..........ppPPPPRRllwwwwwwllRRPPPPpc..........',
+  '........ppPPPPRRllwFFFFFFFFwllRRPPPPp.........',
+  '......ppPPPPRRllwwlFYYFFYYFlwwllRRPPPPp.......',
+  '....ppPPPPRRllwwlllFFFFFFFFlllwwllRRPPPPp.....',
+  '..ppPPPPRRllwwlllllFYYFFYYFlllllwwllRRPPPPp...',
+  '.pPPPPPPRRrrrrrrrrrffffffffrrrrrrrrrRRPPPPPp..',
+  'PPPRRRRRNNllllllllllllllllllllllllllNNRRRRRPPP',
+  '...nNLLLwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwLLLNn...',
+  '...nNlllwwllFFFFFFFlllllFFFFFFFFFFllllllLNn...',
+  '...nNLLLwwwwFDDDDDFwwwwwFYYFYYFYYFwwwwwwLNn...',
+  '...nNlllwwKlFDYYDDFlllllFYYFYYFYYFllllllLNn...',
+  '...nNLLLwwGwFDYYDDFwwwwwFFFFFFFFFFwwwwwwLNn...',
+  '...nNlllwwwwFDDDDDFlllllFYYFYYFYYFllllllLNn...',
+  '...nNLLLwwwwFDddGDFwwwwwFYYFYYFYYFwwwwwwLNn...',
+  '...nNlllwwwwFDddDDFlllllffffffffffllllllLNn...',
+  '...nNLLLwwwwFDDDDDFwwwwwwwwwwwwwwwwwwwwwLNntWt',
+  '...nNlllwwwwFDDDDDFlllllllllllllllllllllLNtWtW',
+  '...nNLLLwwwSSSSSSSSSLLLLLLLLLLLLLLLLLLLLLNtWtW',
+  '..bBmBmmBmBsssssssssmBmBmmBmBmmBmBmmBmBmmbtWtW',
+  '.bBBbBBbBBbSSSSSSSSSbBBbBBbBBbBBbBBbBBbBBbtttt',
 ];
 
-export const CABIN_COLORS: ColorPalette = {
-  K: '#2b1d16', // Chimney flue cap
-  C: '#7c3520', // Chimney crown rim
-  h: '#632917', // Chimney brick shaft
-  c: '#4d1f11', // Chimney shaded brick edge
-  P: '#6e3518', // Bare wooden roof shingles
-  R: '#52260f', // Underside roof eaves shadow
-  N: '#6b381d', // Notched log ends
-  L: '#3b1d0e', // Dark horizontal log course
-  l: '#4f2814', // Medium horizontal log course
-  F: '#633216', // Wooden window frame
-  Y: '#ffd84d', // Warm glowing window pane
-  D: '#592b12', // Wooden cabin door
-  d: '#fbbf24', // Golden doorknob
-  S: '#783f1e', // Front wooden porch step
-  B: '#2e160a', // Cabin base foundation
+export const CABIN_FRONTIER_COLORS: ColorPalette = {
+  K: '#22140d', // Chimney flue cap & iron sconce bracket
+  C: '#8e4026', // Brick chimney crown highlight
+  h: '#702f1b', // Brick chimney main
+  c: '#4e1f11', // Brick mortar shadow
+  P: '#7a3c1c', // Bare wooden roof shingles
+  p: '#954e27', // Lit roof shingle ridge highlight
+  R: '#562710', // Shaded shingle / inner gable eaves
+  r: '#371709', // Deep under-eave shadow
+  N: '#7e4726', // Notched protruding log ends (lit)
+  n: '#572d16', // Notched protruding log ends (shaded)
+  L: '#42200e', // Dark horizontal log chinking seam
+  l: '#5d3118', // Medium warm horizontal log course
+  w: '#744021', // Lit horizontal log ridge
+  F: '#2c1409', // Dark timber window & door frame
+  f: '#8a5029', // Warm wooden window sill / lintel
+  Y: '#f2d472', // Warm glowing hearth window pane (dynamically flickered)
+  D: '#5d2d13', // Wooden cabin door plank
+  d: '#431e0b', // Recessed wooden door panel shadow
+  G: '#fbbf24', // Brass doorknob & warm iron porch sconce
+  S: '#8a4c26', // Front wooden porch step top
+  s: '#603116', // Front wooden porch step riser shadow
+  B: '#4b5563', // Cut foundation stone mid
+  b: '#334155', // Cut foundation stone dark slate
+  m: '#64748b', // Cut foundation stone moonlit highlight
+  W: '#b27849', // Stacked split firewood end grain
+  t: '#5c3218', // Firewood bark & shadow
 };
+
+// Style 4: 44x31 Steep Nordic A-Frame Timber Lodge (~18.3% W x 23.0% H on 16:9 @ 8px)
+// Bare steeply-pitched shingle slopes & riverstone chimney so snow settles naturally
+export const CABIN_AFRAME_SPRITE: SpriteMatrix = [
+  '.....................pp.....................',
+  '....................pPPp....................',
+  '...................pPPPPp...................',
+  '..................pPPRRPPp........KKKK......',
+  '.................pPPRllRPPp......SSSSSS.....',
+  '................pPPRlFFlRPPp......sSqs......',
+  '...............pPPRlFYYFlRPPp.....SsSq......',
+  '..............pPPRlFYYYYFlRPPp....qSsS......',
+  '.............pPPRlFYYFFYYFlRPPp...SsSq......',
+  '............pPPRlFYYYFFYYYFlRPPp..qSsS......',
+  '...........pPPRlFYYYYFFYYYYFlRPPp.SsSq......',
+  '..........pPPRlFFFFFFFFFFFFFFlRPPpqSsS......',
+  '.........pPPRlTTTTTTTTTTTTTTTTlRPPpSsS......',
+  '........pPPRlrrwwwwwwwwwwwwwwrrlRPPpqS......',
+  '.......pPPRlwwllllllllllllllllwwlRPPp.......',
+  '......pPPRlwwwwwwwwwwwwwwwwwwwwwwlRPPp......',
+  '.....pPPRlwwlFFFFFFFFwwFFFFFFFlwwwlRPPp.....',
+  '....pPPRlwwllFYYFFYYFwwFDDDDDFllwwwlRPPp....',
+  '...pPPRlwwwwwFYYFFYYFwwFDYYDDFwwwwwwlRPPp...',
+  '..pPPRlwwllllFFFFFFFFwwFDYYDDFllllwwwlRPPp..',
+  '.pPPRlwwwwwwwFYYFFYYFwwFDDDDDFwwwwwwwwlRPPp.',
+  'pPPRlwwllllllFYYFFYYFwwFDddGDFllllllwwwlRPPp',
+  'PPRlwwwwwwwwwffffffffwwFDddDDFwwwwwwwwwwlRPP',
+  'PRlTTTTTTTTTTTTTTTTTTttFDDDDDFttTTTTTTTTTlRP',
+  'PrTrTrTrTrTrTrTrTrTrTrtFDDDDDFtrTrTrTrTrTrrP',
+  'PrEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEErP',
+  'rrteeeeeeeeeeeeeeeeeeeeEEEEEEEeeeeeeeeeeeetr',
+  '..qSsSqSsSqSsSqSsSqSsSqeeeeeeeSsSqSsSqSsSq..',
+  '..qSSqSSqSSqSSqSSqSSqSSEEEEEEEqSSqSSqSSqSS..',
+  '.qSSqqSSqqSSqqSSqqSSqqSeeeeeeeqSSqqSSqqSSqq.',
+  '.qSSqqSSqqSSqqSSqqSSqqSEEEEEEEqSSqqSSqqSSqq.',
+];
+
+export const CABIN_AFRAME_COLORS: ColorPalette = {
+  K: '#1e2229', // Deep timber / stone chimney flue cap
+  S: '#64748b', // Riverstone chimney & pier foundation light grey
+  s: '#475569', // Riverstone mid slate
+  q: '#334155', // Riverstone dark mortar/shadow
+  P: '#6e361a', // Steep wooden roof shingle main
+  p: '#8c4925', // Lit outer shingle edge highlight
+  R: '#4f2410', // Inner roof shingle shade
+  r: '#291208', // Deep recessed deck shadow & eave underside
+  T: '#90542c', // Heavy A-frame loft timber beam & deck handrail
+  t: '#643619', // Shaded timber post & baluster
+  L: '#432110', // Dark horizontal cedar seam
+  l: '#603319', // Warm timber wall plank
+  w: '#794323', // Lit cedar log course
+  F: '#291308', // Dark timber window & door frame
+  f: '#8c522b', // Warm wooden window sill trim
+  Y: '#f2d472', // Warm glowing hearth window pane (dynamically flickered)
+  D: '#5b2b12', // Nordic lodge wooden door
+  d: '#421e0b', // Recessed door panel
+  G: '#fbbf24', // Brass doorknob
+  E: '#8b4e27', // Elevated wooden deck & stair tread top
+  e: '#5c3016', // Deck fascia & stair riser shadow
+};
+
+/** 50/50 pool of redesigned cozy village cabins shared across Pixel Christmas and Pixel Winter. */
+export const CABIN_VARIANTS: readonly CabinVariantSpec[] = [
+  {
+    id: 'frontier',
+    name: 'Classic Frontier Log Cabin',
+    sprite: CABIN_FRONTIER_SPRITE,
+    colors: CABIN_FRONTIER_COLORS,
+    smokeOriginOffset: { col: 33.5, row: -1 },
+    door: { originCol: 13, originRow: 18, width: 5, height: 8, style: 'frontier' },
+    atticWindowMaxRow: 14,
+    doorWindowColRange: [12, 18],
+  },
+  {
+    id: 'aframe',
+    name: 'Steep Nordic A-Frame Lodge',
+    sprite: CABIN_AFRAME_SPRITE,
+    colors: CABIN_AFRAME_COLORS,
+    smokeOriginOffset: { col: 35.5, row: 2 },
+    door: { originCol: 24, originRow: 17, width: 5, height: 8, style: 'aframe' },
+    atticWindowMaxRow: 11,
+    doorWindowColRange: [23, 29],
+  },
+];
+
+/** Default heritage cabin alias (Classic Frontier Log Cabin). */
+export const CABIN_SPRITE: SpriteMatrix = CABIN_FRONTIER_SPRITE;
+export const CABIN_COLORS: ColorPalette = CABIN_FRONTIER_COLORS;
 
 // 17x17 Pixel Art Snowman (single-pixel coal eyes & coal smile)
 export const SNOWMAN_SPRITE: SpriteMatrix = [

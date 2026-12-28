@@ -5,6 +5,7 @@ import {
   MultiSceneSettingsStore,
   SceneController,
   SceneRegistry,
+  computeDisplayLayout,
   isDateInRange,
   type StorageLike,
 } from '../src/engine/index.ts';
@@ -13,25 +14,41 @@ import {
   BARE_WINTER_TREES,
   CHRISTMAS_SCENE_DEFINITION,
   DRIFT_ANIMAL_SPECIES,
+  DriftAnimalSystem,
   FROSTED_WINTER_TREES,
   GREEN_WINTER_EVERGREENS,
+  GroundStructureSystem,
   WINTER_DRIFT_ANIMAL_SPECIES,
   WINTER_SCENE_DEFINITION,
   WinterScene,
   createDefaultSceneRegistry,
+  createSnowDriftPattern,
+  fillSnowDriftsToRatio,
 } from '../src/scenes/index.ts';
+import { SceneGrid } from '../src/engine/sceneGrid.ts';
+import {
+  isHillCrestUnoccludedAt,
+  lookupHillCrestY,
+} from '../src/scenes/shared/winter/snowDrifts.ts';
+import { WinterFoxController } from '../src/scenes/winter/index.ts';
 import {
   DEFAULT_WINTER_USER_SETTINGS,
   WINTER_WEATHER_PRESETS,
   sanitizeWinterSettings,
 } from '../src/scenes/winter/config.ts';
 import {
+  FOX_ANIMATION_IDS,
+  FOX_CANVAS_HEIGHT,
+  FOX_CANVAS_WIDTH,
+  FOX_EASTER_EGG_IDS,
+  MINI_SNOW_FOX_SPRITE,
   SNOWY_OWL_COLORS,
   SNOWY_OWL_FRAMES,
   WINTER_FOX_COLORS,
   WINTER_FOX_FRAMES,
   WOODLAND_STAG_COLORS,
   WOODLAND_STAG_FRAMES,
+  getFoxAnimations,
 } from '../src/scenes/winter/sprites.ts';
 import { matchesPreset } from '../src/ui/hudShell.ts';
 
@@ -277,8 +294,35 @@ describe('Pixel Winter scene sprites, wildlife & non-Christmas purity', () => {
 
     expect(SNOWY_OWL_FRAMES).toHaveLength(11);
     checkFrames(SNOWY_OWL_FRAMES, SNOWY_OWL_COLORS, 32, 26);
-    checkFrames(WINTER_FOX_FRAMES, WINTER_FOX_COLORS, 21, 13);
+    checkFrames(WINTER_FOX_FRAMES, WINTER_FOX_COLORS, FOX_CANVAS_WIDTH, FOX_CANVAS_HEIGHT);
     checkFrames(WOODLAND_STAG_FRAMES, WOODLAND_STAG_COLORS, 25, 24);
+
+    // Validate all 23 Woodland Classic Red Fox animations (346 frames, >= 10 FPS) & mini snow-fox
+    expect(FOX_ANIMATION_IDS).toHaveLength(23);
+    expect(FOX_EASTER_EGG_IDS).toHaveLength(7);
+    const foxAnims = getFoxAnimations();
+    let totalFoxFrames = 0;
+    for (const id of FOX_ANIMATION_IDS) {
+      const def = foxAnims[id];
+      expect(def.fps).toBeGreaterThanOrEqual(10);
+      expect(def.frames.length).toBeGreaterThanOrEqual(8);
+      checkFrames(
+        def.frames.map((f) => f.sprite),
+        WINTER_FOX_COLORS,
+        FOX_CANVAS_WIDTH,
+        FOX_CANVAS_HEIGHT,
+      );
+      for (const frame of def.frames) {
+        totalFoxFrames++;
+        for (const fx of frame.fx) {
+          expect(fx.a).toBeGreaterThan(0);
+          expect(fx.a).toBeLessThanOrEqual(1);
+          expect(fx.color).toMatch(/^#[0-9a-f]{6}$/i);
+        }
+      }
+    }
+    expect(totalFoxFrames).toBe(346);
+    checkFrames([MINI_SNOW_FOX_SPRITE, MINI_SNOW_FOX_SPRITE, MINI_SNOW_FOX_SPRITE], WINTER_FOX_COLORS, 9, 7);
 
     // Validate all 15 Winter tree variants (5 Bare, 5 Frosted, 5 Green Evergreen)
     expect(BARE_WINTER_TREES).toHaveLength(5);
@@ -444,7 +488,7 @@ describe('Pixel Winter scene sprites, wildlife & non-Christmas purity', () => {
 
     const diag = scene.getDiagnostics();
     expect(diag.activeBadges).toContain('Snowy Owl');
-    expect(diag.activeBadges).toContain('Red Fox');
+    expect(diag.activeBadges.some((b) => b.startsWith('Fox:'))).toBe(true);
     expect(diag.activeBadges).toContain('Stag');
 
     for (let i = 0; i < 600; i++) {
@@ -502,6 +546,517 @@ describe('Pixel Winter scene sprites, wildlife & non-Christmas purity', () => {
       expect(seenFrames.size).toBeGreaterThanOrEqual(10);
     } finally {
       scene.destroy();
+    }
+  });
+
+  it('cycles through all 23 Woodland Red Fox animations & 7 Easter Eggs, supports sustained sleep/chair loops, and leaves a lingering mini snow-fox', () => {
+    const scene = new WinterScene({
+      initialSettings: DEFAULT_WINTER_USER_SETTINGS,
+      enableOffscreenCache: false,
+    });
+    try {
+      scene.resize(1920, 1080);
+
+      // 1. Dev Next Action cycles cleanly through all 23 animations
+      const seenActionIds = new Set<string>();
+      for (let i = 0; i < FOX_ANIMATION_IDS.length; i++) {
+        const msg = scene.triggerFoxNextAction();
+        expect(msg).toContain(`(${i + 1}/23)`);
+        seenActionIds.add(scene.getFoxState().animationId);
+        for (let t = 0; t < 12; t++) scene.step();
+      }
+      expect(seenActionIds.size).toBe(23);
+
+      // 2. Dev Easter Egg button cycles through all 7 Easter Eggs
+      const seenEggs = new Set<string>();
+      for (let i = 0; i < FOX_EASTER_EGG_IDS.length; i++) {
+        const msg = scene.triggerFoxEasterEgg();
+        expect(msg).toContain(`(${i + 1}/7)`);
+        seenEggs.add(scene.getFoxState().animationId);
+      }
+      expect(seenEggs.size).toBe(7);
+
+      // 3. Gentleman Chair/Newspaper/Cigar loops reading & smoking before finishing cleanly
+      expect(scene.triggerFoxAnimation('egg_newspaper')).toBe(true);
+      let sawSmokeLoop = false;
+      for (let t = 0; t < 400; t++) {
+        scene.step();
+        const st = scene.getFoxState();
+        if (st.animationId === 'egg_newspaper' && st.frameIdx >= 15 && st.frameIdx <= 21) {
+          sawSmokeLoop = true;
+        }
+        if (st.animationId !== 'egg_newspaper') break;
+      }
+      expect(sawSmokeLoop).toBe(true);
+
+      // 4. Mini Snow-Fox Sculptor spawns a lingering mini snow-fox sculpture on completion
+      expect(scene.triggerFoxAnimation('egg_snow_sculptor')).toBe(true);
+      let spawnedSculpture = false;
+      for (let t = 0; t < 240; t++) {
+        scene.step();
+        if (scene.getFoxState().hasLingeringSnowFox) {
+          spawnedSculpture = true;
+          break;
+        }
+      }
+      expect(spawnedSculpture).toBe(true);
+
+      // 5. Curled Sleep runs through its intro, Zzz breathing loops, and eventually finishes & exits cleanly
+      expect(scene.triggerFoxAnimation('sleep_curl')).toBe(true);
+      let exitedAfterSleep = false;
+      for (let t = 0; t < 1600; t++) {
+        scene.step();
+        if (!scene.getFoxState().active) {
+          exitedAfterSleep = true;
+          break;
+        }
+      }
+      expect(exitedAfterSleep).toBe(true);
+    } finally {
+      scene.destroy();
+    }
+  });
+
+  it('tracks top snowline at scene start, walks along visible snowdrift ridge lines once snow builds, bolts in a sprint when the Owl swoops nearby, and snow-dives after startling nearby peeking drift critters', () => {
+    const calmWind = { speedColsPerFrame: 0, direction: 0 as const, gustIntensity: 0, phase: 'manual' as const };
+    const grid = new SceneGrid(8, 4, false);
+    grid.resize(240, 135, 1920, 1080, 8);
+    const pattern = createSnowDriftPattern(() => 0.42);
+
+    // 1. At 0% snow (scene start), fox walks cleanly along the top snowline
+    const fox = new WinterFoxController(8);
+    expect(fox.triggerVisit(grid, undefined, undefined, pattern)).toContain('snowline');
+    expect(fox.getStateSnapshot().pathMode).toBe('surface');
+    for (let t = 0; t < 40; t++) {
+      fox.step(grid, calmWind, undefined, undefined, pattern);
+    }
+    expect(fox.getStateSnapshot().pathMode).toBe('surface');
+
+    // 2. With 45% snowdrifts, fox can roam along visible snowdrift lines and seamlessly rejoin top snowline
+    fillSnowDriftsToRatio(grid, 0.45, () => 0.42, pattern);
+    let sawDriftPath = false;
+    let sawSurfacePath = false;
+    for (let attempt = 0; attempt < 15 && !(sawDriftPath && sawSurfacePath); attempt++) {
+      fox.resetCycle();
+      fox.triggerVisit(grid, undefined, undefined, pattern);
+      for (let t = 0; t < 240; t++) {
+        fox.step(grid, calmWind, undefined, undefined, pattern);
+        const st = fox.getStateSnapshot();
+        if (!st.active) break;
+        if (st.pathMode === 'drift' && st.activeDriftLayerIdx !== null) sawDriftPath = true;
+        if (st.pathMode === 'surface') sawSurfacePath = true;
+        // Fox feet must never float high above the snow surface into empty sky
+        const centerCol = Math.max(0, Math.min(grid.cols - 1, Math.round(st.colFloat) + 22));
+        const surfaceRow = grid.getSurfaceRowAt(centerCol, 5);
+        expect(st.footRowFloat).toBeGreaterThanOrEqual(surfaceRow - 3);
+      }
+    }
+    expect(sawDriftPath).toBe(true);
+    expect(sawSurfacePath).toBe(true);
+
+    // 3. Great Horned White Owl swooping low near the fox spooks him into a sprint escape!
+    fox.resetCycle();
+    expect(fox.triggerSpecificAnimation('sit_rest', grid, undefined, undefined, pattern)).toBe(true);
+    const restingState = fox.getStateSnapshot();
+    expect(restingState.fleeingOwl).toBe(false);
+
+    fox.step(grid, calmWind, undefined, undefined, pattern, {
+      active: true,
+      dir: 1,
+      phase: 'swooping',
+      colFloat: restingState.colFloat + 10,
+      rowFloat: restingState.footRowFloat - 36,
+    });
+    const spookedState = fox.getStateSnapshot();
+    expect(spookedState.fleeingOwl).toBe(true);
+    expect(spookedState.phase).toBe('leaving');
+    expect(spookedState.animationId).toBe('sprint');
+    expect(spookedState.badgeLabel).toBe('Fox: Spooked!');
+
+    // Fox continues sprinting cleanly off-screen
+    let fledOffScreen = false;
+    for (let t = 0; t < 500; t++) {
+      fox.step(grid, calmWind, undefined, undefined, pattern);
+      if (!fox.getStateSnapshot().active) {
+        fledOffScreen = true;
+        break;
+      }
+    }
+    expect(fledOffScreen).toBe(true);
+
+    // 4. Peeking drift animal nearby -> animal briskly ducks down & fox performs Snow-Dive nearby before moving on!
+    const driftAnimals = new DriftAnimalSystem(8, WINTER_DRIFT_ANIMAL_SPECIES);
+    expect(driftAnimals.triggerNow(grid, pattern, undefined, 'bunny', () => 0.42)).toContain('Snow Bunny');
+    // Let bunny pop visibly above the drift crest
+    for (let t = 0; t < 18; t++) {
+      driftAnimals.step(grid, pattern, undefined, () => 0.42);
+    }
+    const exposedBefore = driftAnimals.getExposedAnimals();
+    expect(exposedBefore).toHaveLength(1);
+    const bunny = exposedBefore[0]!;
+
+    // Place fox on the snowdrift right near the bunny
+    fox.resetCycle();
+    expect(fox.triggerSpecificAnimation('idle', grid, undefined, undefined, pattern)).toBe(true);
+    // Walk/position fox within proximity of the bunny using a fresh controller positioned cleanly via step
+    const closeFox = new WinterFoxController(8);
+    expect(closeFox.triggerSpecificAnimation('idle', grid, undefined, undefined, pattern)).toBe(true);
+    // Align fox cleanly near bunny's column & crest by steering a targeted sniff then stepping with driftAnimals
+    const internalFox = closeFox as unknown as { colFloat: number; targetCol: number; footRowFloat: number };
+    internalFox.colFloat = Math.max(4, Math.min(grid.cols - 48, bunny.centerCol - 12));
+    internalFox.targetCol = internalFox.colFloat;
+    internalFox.footRowFloat = bunny.anchorCrestRow;
+
+    closeFox.step(grid, calmWind, undefined, undefined, pattern, undefined, driftAnimals);
+
+    // Bunny must immediately duck down (no longer exposed) and vanish swiftly!
+    expect(driftAnimals.getExposedAnimals()).toHaveLength(0);
+    for (let t = 0; t < 16; t++) {
+      driftAnimals.step(grid, pattern, undefined, () => 0.42);
+    }
+    expect(driftAnimals.getActiveCount()).toBe(0);
+
+    // Fox must hunt the critter's spot and perform his head-in-snow dive (`egg_snow_dive`), then move on!
+    let sawSnowDive = false;
+    let movedOnAfterDive = false;
+    for (let t = 0; t < 450; t++) {
+      closeFox.step(grid, calmWind, undefined, undefined, pattern, undefined, driftAnimals);
+      const st = closeFox.getStateSnapshot();
+      if (st.animationId === 'egg_snow_dive') {
+        sawSnowDive = true;
+      } else if (sawSnowDive) {
+        movedOnAfterDive = true;
+        break;
+      }
+    }
+    expect(sawSnowDive).toBe(true);
+    expect(movedOnAfterDive).toBe(true);
+  });
+
+  it('walks smoothly onto the bottom of the screen without bouncing up when a snowdrift reaches the bottom, and can climb up a rising snowdrift ahead', () => {
+    const calmWind = { speedColsPerFrame: 0, direction: 0 as const, gustIntensity: 0, phase: 'manual' as const };
+    const grid = new SceneGrid(8, 4, false);
+    grid.resize(240, 135, 1920, 1080, 8);
+    const pattern = createSnowDriftPattern(() => 0.42);
+    fillSnowDriftsToRatio(grid, 0.45, () => 0.42, pattern);
+
+    const bottomFloor = grid.rows - 1;
+
+    // Locate an unoccluded drift layer that slopes DOWN to touch the bottom edge (`y <= 0`)
+    let downLayer = -1;
+    let downStartCol = -1;
+    for (let k = 0; k < Math.min(4, pattern.layers.length) && downLayer < 0; k++) {
+      for (let c = 25; c < grid.cols - 45; c++) {
+        const yHere = lookupHillCrestY(pattern, k, c);
+        const yAhead = lookupHillCrestY(pattern, k, c + 24);
+        if (
+          yHere >= 3.0 &&
+          yHere <= 9.0 &&
+          yAhead <= -1.0 &&
+          isHillCrestUnoccludedAt(pattern, k, c)
+        ) {
+          downLayer = k;
+          downStartCol = c;
+          break;
+        }
+      }
+    }
+    expect(downLayer).toBeGreaterThanOrEqual(0);
+
+    // 1. Walk the fox east down that drift all the way to the bottom edge -> must smoothly enter
+    //    `pathMode === 'bottom'` with ZERO upward bounce/clip!
+    const fox = new WinterFoxController(8);
+    expect(fox.triggerSpecificAnimation('trot', grid, undefined, undefined, pattern)).toBe(true);
+    const internal = fox as unknown as {
+      dir: -1 | 1;
+      phase: 'entering' | 'performing' | 'relocating' | 'leaving';
+      pathMode: 'surface' | 'drift' | 'bottom';
+      activeDriftLayerIdx: number | null;
+      colFloat: number;
+      targetCol: number;
+      footRowFloat: number;
+      driftSwitchCooldown: number;
+    };
+    internal.dir = 1;
+    internal.phase = 'relocating';
+    internal.pathMode = 'drift';
+    internal.activeDriftLayerIdx = downLayer;
+    internal.colFloat = downStartCol - 22;
+    internal.targetCol = Math.min(grid.cols - 46, downStartCol + 40);
+    internal.footRowFloat = bottomFloor - lookupHillCrestY(pattern, downLayer, downStartCol);
+    internal.driftSwitchCooldown = 0;
+
+    let enteredBottom = false;
+    let prevFootRow = internal.footRowFloat;
+    let maxUpwardJump = 0;
+
+    for (let t = 0; t < 160; t++) {
+      fox.step(grid, calmWind, undefined, undefined, pattern);
+      const st = fox.getStateSnapshot();
+      const upwardDelta = prevFootRow - st.footRowFloat;
+      if (upwardDelta > maxUpwardJump) maxUpwardJump = upwardDelta;
+      prevFootRow = st.footRowFloat;
+      if (st.pathMode === 'bottom') {
+        enteredBottom = true;
+        // Must sit cleanly at the bottom of the screen, never snapped up to a higher drift
+        expect(st.footRowFloat).toBeGreaterThanOrEqual(bottomFloor - 2.5);
+      }
+    }
+    expect(enteredBottom).toBe(true);
+    expect(maxUpwardJump).toBeLessThan(2.5);
+
+    // 2. While walking along the bottom of the screen toward a rising unoccluded snowdrift,
+    //    the fox should smoothly climb UP onto that new drift when choosing to ascend (and can also stay on bottom when declining).
+    let upStartCol = -1;
+    for (let k = 0; k < Math.min(4, pattern.layers.length) && upStartCol < 0; k++) {
+      for (let c = 30; c < grid.cols - 50; c++) {
+        const yHere = lookupHillCrestY(pattern, k, c);
+        const yAhead = lookupHillCrestY(pattern, k, c + 12);
+        const surfAhead = grid.getSurfaceRowAt(c + 12, 4);
+        if (
+          Math.abs(yHere) <= 1.2 &&
+          yAhead >= 2.2 &&
+          bottomFloor - yAhead > surfAhead + 1.5 &&
+          isHillCrestUnoccludedAt(pattern, k, c + 12)
+        ) {
+          upStartCol = c;
+          break;
+        }
+      }
+    }
+    expect(upStartCol).toBeGreaterThanOrEqual(0);
+
+    // Case 2a: deterministic climb (Math.random -> 0.1 < 0.55)
+    const randSpy = vi.spyOn(Math, 'random').mockReturnValue(0.1);
+    try {
+      const climber = new WinterFoxController(8);
+      expect(climber.triggerSpecificAnimation('trot', grid, undefined, undefined, pattern)).toBe(true);
+      const cInt = climber as unknown as typeof internal;
+      cInt.dir = 1;
+      cInt.phase = 'relocating';
+      cInt.pathMode = 'bottom';
+      cInt.activeDriftLayerIdx = null;
+      cInt.colFloat = upStartCol - 22 - 8;
+      cInt.targetCol = Math.min(grid.cols - 46, upStartCol + 45);
+      cInt.footRowFloat = bottomFloor;
+      cInt.driftSwitchCooldown = 0;
+
+      let climbedDrift = false;
+      let highestRowReached = bottomFloor;
+      for (let t = 0; t < 160; t++) {
+        climber.step(grid, calmWind, undefined, undefined, pattern);
+        const st = climber.getStateSnapshot();
+        if (st.pathMode === 'drift' && st.activeDriftLayerIdx !== null) {
+          climbedDrift = true;
+        }
+        if (st.footRowFloat < highestRowReached) {
+          highestRowReached = st.footRowFloat;
+        }
+      }
+      expect(climbedDrift).toBe(true);
+      expect(highestRowReached).toBeLessThan(bottomFloor - 3);
+    } finally {
+      randSpy.mockRestore();
+    }
+
+    // Case 2b: deterministic decline (Math.random -> 0.9 >= 0.55) stays smoothly on the bottom!
+    const declineSpy = vi.spyOn(Math, 'random').mockReturnValue(0.9);
+    try {
+      const walker = new WinterFoxController(8);
+      expect(walker.triggerSpecificAnimation('trot', grid, undefined, undefined, pattern)).toBe(true);
+      const wInt = walker as unknown as typeof internal;
+      wInt.dir = 1;
+      wInt.phase = 'relocating';
+      wInt.pathMode = 'bottom';
+      wInt.activeDriftLayerIdx = null;
+      wInt.colFloat = upStartCol - 22 - 8;
+      wInt.targetCol = Math.min(grid.cols - 46, upStartCol + 20);
+      wInt.footRowFloat = bottomFloor;
+      wInt.driftSwitchCooldown = 0;
+
+      for (let t = 0; t < 65; t++) {
+        walker.step(grid, calmWind, undefined, undefined, pattern);
+        expect(walker.getStateSnapshot().pathMode).toBe('bottom');
+        expect(walker.getStateSnapshot().footRowFloat).toBeCloseTo(bottomFloor, 1);
+      }
+    } finally {
+      declineSpy.mockRestore();
+    }
+  });
+
+  it('occludes ground wildlife behind village/tree structures and exposed roof snow dustings without hiding them behind open snowdrifts', () => {
+    const ps = 8;
+    const grid = new SceneGrid(ps, 2, false);
+    grid.resize(20, 12, 160, 96, ps);
+
+    // Stamp a 2x4 foreground structure (bottom 2 rows = snowyBaseRows with foregroundMask=false)
+    grid.setStructureCell(7, 5, '#5a321a', true);   // foreground roof/wall
+    grid.setStructureCell(8, 5, '#5a321a', true);   // foreground wall
+    grid.setStructureCell(9, 5, '#5a321a', false);  // snowy base row 1
+    grid.setStructureCell(10, 5, '#5a321a', false); // snowy base row 2
+
+    // Exposed 1-pixel snow dusting perched directly atop the foreground roof at (6, 5)
+    grid.setAccumulationCell(6, 5, '#f8fafc');
+    // Snow hugging the bottom snowyBaseRows of the structure at (9, 5) and (10, 5)
+    grid.setAccumulationCell(9, 5, '#e2e8f0');
+    grid.setAccumulationCell(10, 5, '#e2e8f0');
+
+    // Open snowdrift columns beside the structure (no structure pixels) -> must NOT occlude wildlife!
+    grid.setAccumulationCell(8, 7, '#f8fafc');
+    grid.setAccumulationCell(9, 7, '#e2e8f0');
+    grid.setAccumulationCell(10, 7, '#e2e8f0');
+
+    // Deep background snow piled above another foreground roof at col 10 -> must NOT occlude wildlife walking above it!
+    grid.setStructureCell(8, 10, '#2d5a3c', true);
+    grid.setAccumulationCell(7, 10, '#f8fafc');
+    grid.setAccumulationCell(6, 10, '#f8fafc'); // snow above (7, 10) -> deep drift, NOT 1px roof dusting
+
+    const painted: Array<{ c: number; r: number; color: string }> = [];
+    let currentFillStyle = '';
+    const mockCtx = {
+      get fillStyle() {
+        return currentFillStyle;
+      },
+      set fillStyle(val: string) {
+        currentFillStyle = val;
+      },
+      fillRect(x: number, y: number, _w: number, _h: number) {
+        painted.push({ c: x / ps, r: y / ps, color: currentFillStyle });
+      },
+    } as unknown as CanvasRenderingContext2D;
+
+    grid.drawStructuresOverRect(mockCtx, 4, 5, 11, 11);
+
+    const byCell = new Map(painted.map((p) => [`${p.r},${p.c}`, p.color]));
+
+    // Foreground cabin/tree walls & exposed 1px roof dusting ARE repainted over wildlife
+    expect(byCell.get('6,5')).toBe('#f8fafc');
+    expect(byCell.get('7,5')).toBe('#5a321a');
+    expect(byCell.get('8,5')).toBe('#5a321a');
+    // Snow hugging the bottom 2 snowyBaseRows of the structure IS repainted over wildlife paws
+    expect(byCell.get('9,5')).toBe('#e2e8f0');
+    expect(byCell.get('10,5')).toBe('#e2e8f0');
+    // Foreground tree pixel at (8, 10) IS repainted
+    expect(byCell.get('8,10')).toBe('#2d5a3c');
+
+    // Open snowdrifts (col 7) & deep snow above a buried roof (rows 6-7, col 10) are NOT repainted over wildlife!
+    expect(byCell.has('8,7')).toBe(false);
+    expect(byCell.has('9,7')).toBe(false);
+    expect(byCell.has('10,7')).toBe(false);
+    expect(byCell.has('7,10')).toBe(false);
+    expect(byCell.has('6,10')).toBe(false);
+
+    // Regression: WinterFoxController must include the full FOX_CANVAS_HEIGHT (row 29 paw row = bottomRow + 1)
+    // when calling grid.drawStructuresOverRect so extended trot/sprint paws never clip through cabins, trees, or snowmen
+    const foxGrid = new SceneGrid(ps, 4, false);
+    foxGrid.resize(120, 80, 960, 640, ps);
+    const fox = new WinterFoxController(ps);
+    expect(fox.triggerSpecificAnimation('trot', foxGrid)).toBe(true);
+    const foxInternal = fox as unknown as {
+      colFloat: number;
+      footRowFloat: number;
+      frameIdx: number;
+      spriteCache: { getFrameCanvas: () => HTMLCanvasElement };
+    };
+    foxInternal.colFloat = 20;
+    foxInternal.footRowFloat = 55; // topRow = 55 - 28 = 27; bottom sprite row 29 = grid row 56!
+    foxInternal.frameIdx = 0; // trot frame 0 has paw pixels on canvas row 29
+    vi.spyOn(foxInternal.spriteCache, 'getFrameCanvas').mockReturnValue({} as HTMLCanvasElement);
+
+    const drawSpy = vi.spyOn(foxGrid, 'drawStructuresOverRect');
+    const foxMockCtx = {
+      drawImage: () => {},
+      save: () => {},
+      restore: () => {},
+      fillRect: () => {},
+      fillStyle: '',
+      globalAlpha: 1,
+    } as unknown as CanvasRenderingContext2D;
+
+    fox.render(foxMockCtx, foxGrid);
+    expect(drawSpy).toHaveBeenCalledTimes(1);
+    const [, minC, minR, maxC, maxR] = drawSpy.mock.calls[0]!;
+    expect(minC).toBeLessThanOrEqual(20);
+    expect(maxC).toBeGreaterThanOrEqual(20 + FOX_CANVAS_WIDTH - 1);
+    expect(minR).toBeLessThanOrEqual(27);
+    expect(maxR).toBeGreaterThanOrEqual(27 + FOX_CANVAS_HEIGHT - 1); // row 56 (canvas row 29) included!
+  });
+
+  it('keeps all Pixel Winter village objects (full tree trunks, cabin bottom, snowman) fully visible while snow piles around them', () => {
+    const layout = computeDisplayLayout({
+      canvasWidth: 1920,
+      canvasHeight: 1080,
+      pixelSize: 8,
+      windowScreenX: 0,
+      primaryScreenWidth: 1920,
+      forcedScreens: 0,
+    });
+    for (const forcedCabinVariant of ['frontier', 'aframe'] as const) {
+      const grid = new SceneGrid(8, 4, false);
+      grid.resize(layout.cols, layout.rows, 1920, 1080, 8);
+
+      const structures = new GroundStructureSystem(8, { mode: 'winter' });
+      structures.generate(grid, layout, { forcedCabinVariant });
+      expect(structures.getPlacedWinterTrees().length).toBeGreaterThanOrEqual(3);
+      const cabinVariant = structures.getPlacedCabinVariant()!;
+      expect(cabinVariant.id).toBe(forcedCabinVariant);
+      const cabinBaseColors = new Set<string>(
+        [...cabinVariant.sprite[cabinVariant.sprite.length - 1]!]
+          .filter((ch) => ch !== '.')
+          .map((ch) => cabinVariant.colors[ch]!),
+      );
+
+      const pattern = createSnowDriftPattern(() => 0.42);
+      fillSnowDriftsToRatio(grid, 0.35, () => 0.5, pattern);
+      fillSnowDriftsToRatio(grid, 0.8, () => 0.5, pattern);
+
+      const bottomRow = grid.rows - 1;
+      let bottomRowStructurePixels = 0;
+      let bottomRowSnowPixels = 0;
+      let visibleCabinBasePixels = 0;
+
+      for (let r = 0; r < grid.rows; r++) {
+        for (let c = 0; c < grid.cols; c++) {
+          const sColor = grid.getStructure(r, c);
+          if (sColor !== null) {
+            expect(grid.isForeground(r, c)).toBe(true);
+            expect(grid.resolveCellRenderColor(r, c)).toBe(sColor);
+            if (r === bottomRow) {
+              bottomRowStructurePixels++;
+              if (cabinBaseColors.has(sColor)) {
+                visibleCabinBasePixels++;
+              }
+            }
+          } else if (r === bottomRow && grid.getAccumulation(r, c) !== null) {
+            bottomRowSnowPixels++;
+            expect(grid.resolveCellRenderColor(r, c)).toBe(grid.getAccumulation(r, c));
+          }
+        }
+      }
+
+      expect(bottomRowStructurePixels).toBeGreaterThan(40);
+      expect(visibleCabinBasePixels).toBeGreaterThan(20);
+      expect(bottomRowSnowPixels).toBeGreaterThan(100);
+    }
+
+    // Verify WinterScene also generates both Classic Frontier and Steep Nordic A-Frame ~50/50
+    const winterScene = new WinterScene({
+      initialSettings: DEFAULT_WINTER_USER_SETTINGS,
+      enableOffscreenCache: false,
+    });
+    try {
+      winterScene.resize(1920, 1080);
+      const counts = { frontier: 0, aframe: 0 };
+      for (let i = 0; i < 160; i++) {
+        if (i > 0) winterScene.reset();
+        const v = winterScene.getPlacedCabinVariant();
+        expect(v).not.toBeNull();
+        counts[v!.id]++;
+      }
+      expect(counts.frontier).toBeGreaterThan(45);
+      expect(counts.aframe).toBeGreaterThan(45);
+    } finally {
+      winterScene.destroy();
     }
   });
 
